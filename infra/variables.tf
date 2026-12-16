@@ -72,3 +72,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "enable_telemetry" {
+  type        = bool
+  default     = false
+  description = "Send Azure Verified Modules usage telemetry to Microsoft. Off by default."
+}

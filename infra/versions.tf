@@ -1,14 +1,17 @@
 terraform {
-  required_version = ">= 1.6.0"
+  # Azure Verified Modules need 1.11 or newer. Spacelift runs this with OpenTofu,
+  # because it only offers Terraform up to 1.5.7 (the last open-source release).
+  required_version = ">= 1.11.0, < 2.0.0"
 
   required_providers {
+    # AVM modules still pin azurerm below 5.0, so the whole stack stays on 4.x.
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 5.16"
+      version = "~> 4.81"
     }
     azapi = {
       source  = "Azure/azapi"
-      version = "~> 2.5"
+      version = "~> 2.12"
     }
     random = {
       source  = "hashicorp/random"
@@ -18,21 +21,4 @@ terraform {
 
   # No backend block on purpose: Spacelift stores and locks the state.
   # To run locally instead, add an azurerm backend pointing at a storage account.
-}
-
-provider "azurerm" {
-  features {
-    key_vault {
-      purge_soft_delete_on_destroy = false
-    }
-    resource_group {
-      prevent_deletion_if_contains_resources = true
-    }
-  }
-  # Credentials come from ARM_CLIENT_ID / ARM_CLIENT_SECRET / ARM_TENANT_ID /
-  # ARM_SUBSCRIPTION_ID set as Spacelift environment variables.
-}
-
-provider "azapi" {
-  # Reads the same ARM_* environment variables as azurerm.
 }

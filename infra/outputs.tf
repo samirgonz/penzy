@@ -1,19 +1,19 @@
 output "web_url" {
   description = "Front end."
-  value       = "https://${azurerm_static_web_app.web.default_host_name}"
+  value       = "https://${module.static_web_app.resource_uri}"
 }
 
 output "api_url" {
   description = "API base URL."
-  value       = "https://${azurerm_container_app.api.ingress[0].fqdn}"
+  value       = module.container_app_api.fqdn_url
 }
 
 output "acr_login_server" {
-  value = azurerm_container_registry.main.login_server
+  value = module.container_registry.login_server
 }
 
 output "sql_server_fqdn" {
-  value = azurerm_mssql_server.main.fully_qualified_domain_name
+  value = local.sql_server_fqdn
 }
 
 output "sql_database_name" {
@@ -22,15 +22,15 @@ output "sql_database_name" {
 
 output "api_identity_name" {
   description = "Use this name in db/grant-api-identity.sql."
-  value       = azurerm_user_assigned_identity.api.name
+  value       = module.api_identity.resource_name
 }
 
 output "key_vault_uri" {
-  value = azurerm_key_vault.main.vault_uri
+  value = module.key_vault.uri
 }
 
 output "swa_deployment_token" {
   description = "Put this in the GitHub secret the Static Web Apps deploy action reads."
-  value       = azurerm_static_web_app.web.api_key
+  value       = module.static_web_app.api_key
   sensitive   = true
 }

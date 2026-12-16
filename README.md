@@ -10,7 +10,7 @@ Azure PaaS, no VNet yet, created with Terraform and run by Spacelift.
 
 | Path | What it is |
 |---|---|
-| `infra/` | Terraform for every Azure resource (azurerm 5, azapi 2) |
+| `infra/` | Terraform for every Azure resource, one file each, built on Azure Verified Modules |
 | `api/openapi.yaml` | The API contract (OpenAPI 3.1, 18 paths) |
 | `db/schema.sql` | Azure SQL tables, indexes and level seed data |
 | `db/grant-api-identity.sql` | One-off script giving the API's managed identity database access |
@@ -98,7 +98,8 @@ level completes when its money target is done and the streak has reached 30 days
 ### 2. Spacelift stack
 
 - **Repository:** your Penzy repo, **branch** `main`, **project root** `infra`.
-- **Workflow:** Terraform (or OpenTofu). No backend block is needed; leave
+- **Workflow:** OpenTofu, 1.11 or newer. The Azure Verified Modules need 1.11+, and
+  Spacelift only offers Terraform up to 1.5.7. No backend block is needed; leave
   "Manage state" on so Spacelift keeps the state.
 - **Azure credentials:** attach the Spacelift Azure integration (read and write);
   it injects the `ARM_*` variables.
@@ -123,12 +124,43 @@ so no long-lived secret has to be stored in the stack.
 4. Set `TF_VAR_auth_issuer` and `TF_VAR_auth_audience` from the External ID tenant
    and apply again.
 
+## How `infra/` is laid out
+
+Each Azure resource has its own file, and each one uses its
+[Azure Verified Module](https://azure.github.io/Azure-Verified-Modules/) where one exists.
+Role assignments are passed to the module of the resource they grant access to.
+
+| File | What it creates | Module |
+|---|---|---|
+| `versions.tf` | OpenTofu and provider versions | |
+| `providers.tf` | azurerm and azapi provider settings | |
+| `variables.tf`, `outputs.tf`, `locals.tf`, `data.tf` | Inputs, outputs, naming, current client | |
+| `resource-group.tf` | Resource group | `avm-res-resources-resourcegroup` 0.5.0 |
+| `log-analytics.tf` | Log Analytics workspace | `avm-res-operationalinsights-workspace` 0.5.0 |
+| `managed-identity.tf` | The API's user-assigned identity | `avm-res-managedidentity-userassignedidentity` 0.6.0 |
+| `container-registry.tf` | Container registry + AcrPull for the API | `avm-res-containerregistry-registry` 0.9.0 |
+| `key-vault.tf` | Key Vault + its two role assignments | `avm-res-keyvault-vault` 0.13.2 |
+| `sql-server.tf` | Azure SQL server + firewall rule | `avm-res-sql-server` 0.3.0 |
+| `sql-database.tf` | Free-offer database | none: plain `azapi_resource` |
+| `container-app-environment.tf` | Container Apps environment | `avm-res-app-managedenvironment` 0.6.0 |
+| `container-app-api.tf` | The API container app | `avm-res-app-containerapp` 0.10.0 |
+| `static-web-app.tf` | Static Web App | `avm-res-web-staticsite` 0.7.0 |
+| `budget.tf` | $20 monthly budget alert | none: no AVM module exists |
+
+Two things to know about the module versions:
+
+- **azurerm stays on 4.x.** Several modules still require azurerm below 5.0, and one
+  configuration can only use one azurerm version.
+- **Log Analytics is pinned to 0.5.0.** Newer versions need Terraform 1.16, which
+  OpenTofu's version numbers don't reach yet.
+
+AVM usage telemetry is off (`enable_telemetry = false`).
+
 ## Not checked yet
 
-Terraform couldn't be downloaded in the environment where this was written, so
-`terraform validate` and `plan` haven't run. The files parse as HCL, and the
-argument names were checked against the azurerm 5 upgrade guide. Two things to watch
-on the first plan:
+`tofu validate` passes with OpenTofu 1.13.11 and these exact module and provider
+versions. No `plan` has run yet, because that needs Azure credentials. Two things to
+watch on the first plan:
 
 - The `azapi_resource.sqldb` API version (`2023-08-01-preview`) must accept
   `useFreeLimit`. If Azure rejects it, try a newer version of

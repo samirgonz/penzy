@@ -107,8 +107,10 @@ Administrator role with a condition is safer.)
 2. **Details:** name `penzy-dev`, space `root`.
 3. **Connect to source code:** GitHub, repository `samirgonz/penzy`, branch `main`,
    **project root** `infra`.
-4. **Choose vendor:** Terraform (or OpenTofu), latest 1.x. Leave **Manage state**
-   on. The Terraform has no backend block, so Spacelift keeps and locks the state.
+4. **Choose vendor:** **OpenTofu**, latest version (1.11 or newer). Not Terraform:
+   Spacelift only offers Terraform up to 1.5.7, and the Azure Verified Modules need
+   1.11+. Leave **Manage state** on. There is no backend block, so Spacelift keeps
+   and locks the state.
 5. **Behavior:** leave **Autodeploy off**, so every change waits for your approval.
 6. Create the stack.
 
@@ -136,10 +138,11 @@ Entra External ID tenant and the API image exist: `TF_VAR_auth_issuer`,
 
 ## 9. First plan
 
-1. Stack > **Trigger**. Spacelift runs `terraform plan`.
-2. Read the plan. Expect 16 resources: resource group, identity, registry, Key
-   Vault, SQL server and database, Log Analytics, Container Apps environment and
-   app, Static Web App, budget and role assignments.
+1. Stack > **Trigger**. Spacelift runs `tofu plan`.
+2. Read the plan. Expect the resource group, identity, registry, Key Vault, SQL
+   server and database, Log Analytics, Container Apps environment and app, Static
+   Web App, budget and three role assignments, plus a few helper resources inside
+   the modules.
 3. Two things may fail on the first plan, both explained in the README: the
    free-offer SQL database API version, and the per-subscription free-database
    limit.
