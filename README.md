@@ -86,9 +86,10 @@ level completes when its money target is done and the streak has reached 30 days
 ### 1. Before Terraform
 
 1. Create an Entra ID security group for SQL admins and note its name and object ID.
-2. Create a service principal for Spacelift with **Contributor** and **User Access
-   Administrator** on the subscription (Terraform creates role assignments). Scope
-   it down to one resource group later if you pre-create the group.
+2. Create the Spacelift Azure integration (Spacelift makes the app registration and
+   rotates its secret), then give it **Contributor** and **Role Based Access Control
+   Administrator** on the subscription. Full steps:
+   [docs/setup-azure-and-spacelift.md](docs/setup-azure-and-spacelift.md).
 3. Create the Entra External ID tenant in the portal (Terraform can't create the
    tenant). Register two apps in it: **Penzy API** (expose a scope such as
    `api://penzy-api/access`) and **Penzy web** (single-page app, redirect URI is the
@@ -99,16 +100,16 @@ level completes when its money target is done and the streak has reached 30 days
 - **Repository:** your Penzy repo, **branch** `main`, **project root** `infra`.
 - **Workflow:** Terraform (or OpenTofu). No backend block is needed; leave
   "Manage state" on so Spacelift keeps the state.
-- **Environment variables** (mark the secret one as secret):
-  - `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET` (secret), `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`
+- **Azure credentials:** attach the Spacelift Azure integration (read and write);
+  it injects the `ARM_*` variables.
+- **Environment variables:**
   - `TF_VAR_sql_admin_group_name`, `TF_VAR_sql_admin_object_id`
   - `TF_VAR_budget_emails` = `["you@example.com"]`
   - later: `TF_VAR_auth_issuer`, `TF_VAR_auth_audience`, `TF_VAR_api_image`, `TF_VAR_api_port`
 - Leave **autodeploy** off at first, so every plan waits for your approval.
 
-Spacelift's pricing page lists OIDC integrations under the paid Starter plan, so on
-the free plan the stack signs in to Azure with the service principal's secret.
-Rotate it on a schedule.
+Spacelift's pricing page lists credential-less cloud integrations on the Free plan,
+so no long-lived secret has to be stored in the stack.
 
 ### 3. After the first apply
 
