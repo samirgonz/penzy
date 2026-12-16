@@ -1,0 +1,492 @@
+openapi: 3.1.0
+info:
+  title: Penzy API
+  version: 0.1.0
+  description: |
+    API for the Penzy MVP. Every call except /health needs a bearer token from
+    Entra External ID. The user is always taken from the token, never from the request.
+
+    Points are for actions, never amounts:
+    - daily check-in ("I wrote down today's spending"): 10
+    - clean day (no unplanned purchase): 10
+    - urge logged, then skipped after the 24-hour wait: 25 bonus
+    - pay your goal first ("moved" or "nothing this time"): 50
+    - level complete: 500, doubling each level up to 32,000
+    Streak multiplier on all daily points: 1.5x from 7 days in a row, 2x from 30 (maximum).
+    A missed day resets the streak; one free freeze per calendar month covers a single missed day.
+
+    Privacy: dollar amounts (level progress, urge prices, transcripts) are only ever
+    returned to their owner. Circle endpoints return points, level and streak only.
+servers:
+  - url: https://{apiHost}
+    variables:
+      apiHost:
+        default: ca-penzy-dev-api.example.azurecontainerapps.io
+security:
+  - entra: []
+tags:
+  - name: me
+  - name: roadmap
+  - name: today
+  - name: urges
+  - name: points
+  - name: circle
+
+paths:
+  /health:
+    get:
+      summary: Liveness check
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+
+  /me:
+    get:
+      tags: [me]
+      summary: Current user (created on first call)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [me]
+      summary: Update name or time zone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName: { type: string, maxLength: 80 }
+                timeZone: { type: string, description: IANA time zone, example: America/Vancouver }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /me/sharing:
+    get:
+      tags: [me]
+      summary: What my circle sees in the feed
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Sharing" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [me]
+      summary: Change what my circle sees in the feed
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Sharing" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Sharing" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /roadmap:
+    get:
+      tags: [roadmap]
+      summary: My seven levels with private progress
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Level" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /roadmap/levels/{level}:
+    put:
+      tags: [roadmap]
+      summary: Update my progress on the active level
+      description: |
+        Only the active level can be updated. When moneyDone is true and the
+        streak has reached 30 days, the level completes, the next one unlocks
+        and the completion points are awarded.
+      parameters:
+        - { name: level, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 7 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                targetCents: { type: integer, minimum: 0 }
+                progressCents: { type: integer, minimum: 0 }
+                moneyDone: { type: boolean }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Level" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: Level is locked or already done, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /today:
+    get:
+      tags: [today]
+      summary: Today's habits and what's still open
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Today" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /today/checkin:
+    post:
+      tags: [today]
+      summary: I wrote down today's spending (+10)
+      responses:
+        "200": { description: "Awarded, or already done today (idempotent)", content: { application/json: { schema: { $ref: "#/components/schemas/Award" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /today/clean-day:
+    post:
+      tags: [today]
+      summary: Answer "no unplanned purchase today?" (+10 when clean)
+      description: Rejected with 409 if an urge was bought today.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clean]
+              properties:
+                clean: { type: boolean }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Award" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: An urge was bought today, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /today/goal-first:
+    post:
+      tags: [today]
+      summary: Pay your goal first (+50, any amount, or "nothing this time")
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [moved, nothing] }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Award" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /urges/parse:
+    post:
+      tags: [urges]
+      summary: Turn a voice transcript into an item and a price (nothing is saved)
+      description: The app shows the result for the user to confirm or fix before POST /urges.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transcript]
+              properties:
+                transcript: { type: string, maxLength: 500, example: "I have the urge to buy a jacket, it's two thousand dollars" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item: { type: string, example: Jacket }
+                  priceCents: { type: [integer, "null"], example: 200000 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /urges:
+    get:
+      tags: [urges]
+      summary: My urges
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [waiting, skipped, bought, cancelled] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Urge" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [urges]
+      summary: Log an urge and start the 24-hour timer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item]
+              properties:
+                item: { type: string, maxLength: 120 }
+                priceCents: { type: [integer, "null"], minimum: 0 }
+                transcript: { type: [string, "null"], maxLength: 500 }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Urge" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /urges/{id}/decision:
+    post:
+      tags: [urges]
+      summary: Decide after the wait. Skip earns the 25 bonus; buy makes today not clean.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [skip, buy, cancel] }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Urge" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Still inside the 24 hours (skip/buy), or already decided", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /points:
+    get:
+      tags: [points]
+      summary: My points, streak and multiplier
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Points" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /circle/leaderboard:
+    get:
+      tags: [circle]
+      summary: Me plus everyone who shares with me, ranked by points
+      parameters:
+        - { name: period, in: query, schema: { type: string, enum: [month, all], default: month } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CircleMember" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /circle/feed:
+    get:
+      tags: [circle]
+      summary: Recent activity from my circle, filtered by each person's sharing settings
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/FeedItem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /circle/people/{userId}:
+    get:
+      tags: [circle]
+      summary: A friend's profile (only if they share with me)
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CircleProfile" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "Not found, or they don't share with me (same answer on purpose)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [circle]
+      summary: Stop sharing with this person, and stop seeing them
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /circle/invites:
+    post:
+      tags: [circle]
+      summary: Create an invite code. Whoever redeems it can see me.
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string, example: K7P2QX9MZA }
+                  expiresAt: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /circle/invites/{code}/redeem:
+    post:
+      tags: [circle]
+      summary: Redeem a friend's code; optionally share back with them
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string, minLength: 10, maxLength: 10 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shareBack: { type: boolean, default: true }
+      responses:
+        "200": { description: Linked, content: { application/json: { schema: { $ref: "#/components/schemas/CircleMember" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "Unknown, used up or expired code", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+components:
+  securitySchemes:
+    entra:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from Entra External ID for the Penzy API app registration.
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid token
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    BadRequest:
+      description: Invalid input
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: Not found
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+
+    Me:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        timeZone: { type: string }
+        activeLevel: { type: integer, minimum: 1, maximum: 7 }
+
+    Sharing:
+      type: object
+      description: Points, level and streak are always shared; these switch feed items on or off.
+      properties:
+        shareUrges: { type: boolean }
+        shareGoalFirst: { type: boolean }
+        shareCheckins: { type: boolean }
+
+    Level:
+      type: object
+      properties:
+        level: { type: integer }
+        name: { type: string }
+        status: { type: string, enum: [locked, active, done] }
+        completionPoints: { type: integer }
+        targetCents: { type: [integer, "null"], description: Private }
+        progressCents: { type: [integer, "null"], description: Private }
+        moneyDone: { type: boolean }
+        completedAt: { type: [string, "null"], format: date-time }
+
+    Today:
+      type: object
+      properties:
+        day: { type: string, format: date }
+        checkedIn: { type: boolean }
+        cleanDay: { type: [boolean, "null"] }
+        goalFirst: { type: [string, "null"], enum: [moved, nothing, null] }
+        waitingUrges: { type: integer }
+        pointsToday: { type: integer }
+
+    Award:
+      type: object
+      properties:
+        awarded: { type: boolean, description: false when already awarded today }
+        basePoints: { type: integer }
+        multiplier: { type: number }
+        points: { type: integer }
+        totalPoints: { type: integer }
+
+    Urge:
+      type: object
+      description: Private to its owner.
+      properties:
+        id: { type: string, format: uuid }
+        item: { type: string }
+        priceCents: { type: [integer, "null"] }
+        status: { type: string, enum: [waiting, skipped, bought, cancelled] }
+        loggedAt: { type: string, format: date-time }
+        decideAfter: { type: string, format: date-time }
+        decidedAt: { type: [string, "null"], format: date-time }
+        goalDelayDays:
+          type: [integer, "null"]
+          description: How many days buying this would push back the active level's target, estimated from recent progress.
+
+    Points:
+      type: object
+      properties:
+        total: { type: integer }
+        thisMonth: { type: integer }
+        streakDays: { type: integer }
+        multiplier: { type: number, enum: [1, 1.5, 2] }
+        freezesLeftThisMonth: { type: integer, minimum: 0, maximum: 1 }
+
+    CircleMember:
+      type: object
+      description: No money fields, ever.
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        rank: { type: integer }
+        points: { type: integer }
+        level: { type: integer }
+        streakDays: { type: integer }
+        isMe: { type: boolean }
+
+    CircleProfile:
+      allOf:
+        - $ref: "#/components/schemas/CircleMember"
+        - type: object
+          properties:
+            levelName: { type: string }
+            sharedConnections:
+              type: array
+              description: People in this friend's circle that I can also see.
+              items:
+                type: object
+                properties:
+                  userId: { type: string, format: uuid }
+                  displayName: { type: string }
+            hiddenConnections:
+              type: integer
+              description: How many others are in their circle that I can't see.
+
+    FeedItem:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        kind: { type: string, enum: [checkin, clean_day, urge_skipped, goal_first, level_complete] }
+        points: { type: integer }
+        at: { type: string, format: date-time }

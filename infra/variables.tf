@@ -1,0 +1,74 @@
+variable "project" {
+  description = "Short project name used in resource names."
+  type        = string
+  default     = "penzy"
+}
+
+variable "environment" {
+  description = "Environment name, e.g. dev or prod."
+  type        = string
+  default     = "dev"
+}
+
+variable "location" {
+  description = "Region for everything except the Static Web App."
+  type        = string
+  default     = "canadacentral"
+}
+
+variable "swa_location" {
+  description = "Static Web Apps only run in a few regions (westus2, centralus, eastus2, westeurope, eastasia)."
+  type        = string
+  default     = "westus2"
+}
+
+variable "sql_admin_group_name" {
+  description = "Display name of the Entra ID group (or user) that administers Azure SQL."
+  type        = string
+}
+
+variable "sql_admin_object_id" {
+  description = "Object ID of that Entra ID group (or user)."
+  type        = string
+}
+
+variable "api_image" {
+  description = "Container image for the API. The default is a public placeholder until the real image is pushed to ACR."
+  type        = string
+  default     = "mcr.microsoft.com/k8se/quickstart:latest"
+}
+
+variable "api_port" {
+  description = "Port the API container listens on. The placeholder image uses 80; set 8080 for the real API."
+  type        = number
+  default     = 80
+}
+
+variable "auth_issuer" {
+  description = "OIDC issuer of the Entra External ID tenant, e.g. https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0. Leave empty until the tenant exists."
+  type        = string
+  default     = ""
+}
+
+variable "auth_audience" {
+  description = "Application ID URI or client ID of the API app registration in the External ID tenant."
+  type        = string
+  default     = ""
+}
+
+variable "budget_amount" {
+  description = "Monthly budget for the resource group in the subscription's currency."
+  type        = number
+  default     = 20
+}
+
+variable "budget_emails" {
+  description = "Who gets the budget alerts."
+  type        = list(string)
+}
+
+variable "tags" {
+  description = "Extra tags for every resource."
+  type        = map(string)
+  default     = {}
+}

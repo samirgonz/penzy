@@ -1,2 +1,138 @@
-# penzy
-Financial discipline website
+# Penzy MVP: architecture and infrastructure
+
+The cheapest secure setup that still has a proper shape: a front end, an API defined
+by an OpenAPI spec that everything goes through, and a database behind it. All on
+Azure PaaS, no VNet yet, created with Terraform and run by Spacelift.
+
+![Architecture](docs/Penzy%20architecture.png)
+
+## What's in this folder
+
+| Path | What it is |
+|---|---|
+| `infra/` | Terraform for every Azure resource (azurerm 5, azapi 2) |
+| `api/openapi.yaml` | The API contract (OpenAPI 3.1, 18 paths) |
+| `db/schema.sql` | Azure SQL tables, indexes and level seed data |
+| `db/grant-api-identity.sql` | One-off script giving the API's managed identity database access |
+| `docs/` | The architecture diagram and its Mermaid source |
+
+## The pieces and what they cost
+
+| Piece | Choice | Rough monthly cost |
+|---|---|---|
+| Front end | Static Web Apps, Free tier | $0 |
+| API | Container Apps, Consumption plan, 0 to 2 replicas | $0 while idle; the monthly free grant covers light use |
+| Database | Azure SQL serverless with the free offer, pauses when the allowance runs out | $0 |
+| Sign-in | Entra External ID | $0 up to 50,000 monthly active users |
+| Images | Container Registry, Basic | about $5 |
+| Secrets | Key Vault, Standard | cents |
+| Logs | Log Analytics, capped at 0.5 GB a day | $0 to a few dollars |
+| Terraform runs | Spacelift Free (2 users) | $0 |
+
+So expect about $5 to $10 a month until real users arrive. A $20 budget alert on the
+resource group emails you at 50% spent and at 100% forecast. Check the Azure pricing
+pages before relying on these numbers; free grants change.
+
+To save the $5, push images to GitHub Container Registry instead of ACR and give the
+container app a registry username and token (stored as a Container Apps secret).
+
+## Security in the MVP
+
+- **No passwords in the system.** Azure SQL uses Entra-only authentication. The API
+  signs in with its user-assigned managed identity, which also pulls images and
+  reads Key Vault.
+- **Least privilege.** The API identity gets read and write on data only, no schema
+  rights. Schema changes run as the SQL admin group.
+- **Every request is authenticated.** The API validates the Entra External ID token
+  (issuer and audience come from `AUTH_ISSUER` and `AUTH_AUDIENCE`) and always takes
+  the user from the token, never from the request body.
+- **Money stays private.** Level progress, urge prices and transcripts are only
+  returned to their owner. Circle endpoints return points, level and streak only,
+  and asking for someone who doesn't share with you returns 404, the same as a
+  person who doesn't exist.
+- **CORS** allows only the Static Web App's address (`CORS_ORIGIN`).
+
+**The trade-off:** without a VNet, the SQL firewall has to allow Azure services,
+because Consumption Container Apps have no fixed outbound IP. That opens the
+network path to any Azure-hosted caller, but each one still needs an Entra token
+for an identity that has a database user, and only the API identity and the admin
+group have one.
+
+### When people start paying
+
+1. Move the Container Apps environment into a VNet (workload profiles).
+2. Add a private endpoint for Azure SQL and turn off public network access.
+3. Add private endpoints for Key Vault and the registry (the registry needs Premium).
+4. Put Front Door with WAF in front of the API, or move the front end to Static Web
+   Apps Standard and link the API as its backend.
+5. Turn on Key Vault purge protection and SQL auditing.
+
+## Points rules the API enforces
+
+| Action | Points |
+|---|---|
+| Daily check-in: "I wrote down today's spending" | 10 |
+| Clean day: no unplanned purchase | 10 |
+| Log an urge, then skip it after the 24-hour wait | 25 bonus |
+| Pay your goal first (any amount, or "nothing this time") | 50 |
+| Finish a level | 500, doubling to 32,000 at level 7 |
+
+Daily points multiply by 1.5 from a 7-day streak and by 2 from a 30-day streak (the
+maximum). A missed day resets the streak, except for one free freeze a month. A
+level completes when its money target is done and the streak has reached 30 days.
+
+## Setting it up
+
+### 1. Before Terraform
+
+1. Create an Entra ID security group for SQL admins and note its name and object ID.
+2. Create a service principal for Spacelift with **Contributor** and **User Access
+   Administrator** on the subscription (Terraform creates role assignments). Scope
+   it down to one resource group later if you pre-create the group.
+3. Create the Entra External ID tenant in the portal (Terraform can't create the
+   tenant). Register two apps in it: **Penzy API** (expose a scope such as
+   `api://penzy-api/access`) and **Penzy web** (single-page app, redirect URI is the
+   Static Web App address, which you get after the first apply).
+
+### 2. Spacelift stack
+
+- **Repository:** your Penzy repo, **branch** `main`, **project root** `infra`.
+- **Workflow:** Terraform (or OpenTofu). No backend block is needed; leave
+  "Manage state" on so Spacelift keeps the state.
+- **Environment variables** (mark the secret one as secret):
+  - `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET` (secret), `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`
+  - `TF_VAR_sql_admin_group_name`, `TF_VAR_sql_admin_object_id`
+  - `TF_VAR_budget_emails` = `["you@example.com"]`
+  - later: `TF_VAR_auth_issuer`, `TF_VAR_auth_audience`, `TF_VAR_api_image`, `TF_VAR_api_port`
+- Leave **autodeploy** off at first, so every plan waits for your approval.
+
+Spacelift's pricing page lists OIDC integrations under the paid Starter plan, so on
+the free plan the stack signs in to Azure with the service principal's secret.
+Rotate it on a schedule.
+
+### 3. After the first apply
+
+1. Connect to the database as a member of the admin group (Azure Data Studio or
+   `sqlcmd -G`), run `db/schema.sql`, then `db/grant-api-identity.sql` with the
+   `api_identity_name` output filled in.
+2. Put the `swa_deployment_token` output into the GitHub secret the Static Web Apps
+   deploy action uses.
+3. Build and push the API image to the `acr_login_server` output, then set
+   `TF_VAR_api_image` and `TF_VAR_api_port = 8080` in Spacelift and apply again.
+4. Set `TF_VAR_auth_issuer` and `TF_VAR_auth_audience` from the External ID tenant
+   and apply again.
+
+## Not checked yet
+
+Terraform couldn't be downloaded in the environment where this was written, so
+`terraform validate` and `plan` haven't run. The files parse as HCL, and the
+argument names were checked against the azurerm 5 upgrade guide. Two things to watch
+on the first plan:
+
+- The `azapi_resource.sqldb` API version (`2023-08-01-preview`) must accept
+  `useFreeLimit`. If Azure rejects it, try a newer version of
+  `Microsoft.Sql/servers/databases`.
+- A subscription can have only a limited number of free-offer databases. If the
+  limit is already used, set `useFreeLimit = false`.
+
+The OpenAPI file passes `openapi-spec-validator`.

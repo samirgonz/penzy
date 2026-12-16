@@ -1,0 +1,30 @@
+flowchart LR
+  user(["User's phone or browser"])
+  ext["Entra External ID<br/>sign-in, free tier"]
+  gh["GitHub repo<br/>infra / api / web"]
+  spacelift["Spacelift (free)<br/>runs Terraform"]
+
+  subgraph rg["Azure resource group: rg-penzy-dev (all created by Terraform)"]
+    swa["Static Web App<br/>Free tier<br/>web front end"]
+    api["API on Container Apps<br/>Consumption plan<br/>OpenAPI spec, scales to zero"]
+    id["User-assigned<br/>managed identity"]
+    acr["Container Registry<br/>Basic"]
+    kv["Key Vault<br/>RBAC"]
+    sql[("Azure SQL serverless<br/>free offer, auto-pause<br/>Entra-only auth")]
+    log["Log Analytics<br/>0.5 GB/day cap"]
+    budget["Budget alert<br/>$20/month"]
+  end
+
+  user -- "1. signs in" --> ext
+  user -- "2. loads app" --> swa
+  user -- "3. HTTPS + bearer token" --> api
+  api -. "validates token" .-> ext
+  api --> id
+  id -- "AcrPull" --> acr
+  id -- "reads secrets" --> kv
+  id -- "Entra token, no password" --> sql
+  api -- "logs" --> log
+  gh -- "push to main" --> spacelift
+  spacelift -- "terraform apply" --> budget
+  gh -- "Actions: build image" --> acr
+  gh -- "Actions: deploy front end" --> swa

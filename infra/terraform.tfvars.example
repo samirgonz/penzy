@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars for local runs, or set each one in Spacelift as TF_VAR_<name>.
+project              = "penzy"
+environment          = "dev"
+location             = "canadacentral"
+swa_location         = "westus2"
+sql_admin_group_name = "sg-penzy-sql-admins"
+sql_admin_object_id  = "00000000-0000-0000-0000-000000000000"
+budget_amount        = 20
+budget_emails        = ["you@example.com"]
+
+# Fill these in once the Entra External ID tenant exists:
+# auth_issuer   = "https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0"
+# auth_audience = "api://penzy-api"
+
+# Switch to the real image after the first push to ACR:
+# api_image = "acrpenzydevxxxxx.azurecr.io/penzy-api:1.0.0"
+# api_port  = 8080
