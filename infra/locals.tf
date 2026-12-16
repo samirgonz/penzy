@@ -11,7 +11,7 @@ locals {
   tags = merge({
     project     = var.project
     environment = var.environment
-    managed_by  = "terraform"
+    managed_by  = "opentofu"
   }, var.tags)
 
   # Built from the name so it isn't marked sensitive like the module's full resource output.

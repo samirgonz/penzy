@@ -1,6 +1,6 @@
 # Setting up Azure and Spacelift for Penzy
 
-These steps get Spacelift running the Terraform in `infra/` against your Azure
+These steps get Spacelift running the OpenTofu code in `infra/` against your Azure
 subscription. Plan on about 45 minutes. Nothing here costs money until the first
 `apply`.
 
@@ -27,7 +27,7 @@ Write down these two values as you go:
 
 ## 1. Create the SQL admin group in Entra ID
 
-Terraform makes this group the Azure SQL administrator, so it must exist first.
+OpenTofu makes this group the Azure SQL administrator, so it must exist first.
 
 1. Azure portal > Microsoft Entra ID > Groups > New group.
 2. Type **Security**, name `sg-penzy-sql-admins`.
@@ -80,7 +80,7 @@ under Microsoft Entra ID > Enterprise applications.
 
 ## 5. Give the Spacelift app its Azure roles
 
-Terraform creates resources **and** role assignments (the API's managed identity
+OpenTofu creates resources **and** role assignments (the API's managed identity
 gets AcrPull and Key Vault access), so the app needs two roles on the subscription:
 
 | Role | Why |
@@ -121,7 +121,7 @@ Administrator role with a condition is safer.)
 3. Spacelift now injects the `ARM_*` credentials into every run. Do not add
    `ARM_CLIENT_SECRET` yourself.
 
-## 8. Add the Terraform variables
+## 8. Add the OpenTofu variables
 
 Stack > Environment > Edit, and add:
 

@@ -2,7 +2,7 @@
 
 The cheapest secure setup that still has a proper shape: a front end, an API defined
 by an OpenAPI spec that everything goes through, and a database behind it. All on
-Azure PaaS, no VNet yet, created with Terraform and run by Spacelift.
+Azure PaaS, no VNet yet, written as infrastructure code and run with OpenTofu by Spacelift.
 
 ![Architecture](docs/Penzy%20architecture.png)
 
@@ -10,7 +10,7 @@ Azure PaaS, no VNet yet, created with Terraform and run by Spacelift.
 
 | Path | What it is |
 |---|---|
-| `infra/` | Terraform for every Azure resource, one file each, built on Azure Verified Modules |
+| `infra/` | OpenTofu code for every Azure resource, one file each, built on Azure Verified Modules |
 | `api/openapi.yaml` | The API contract (OpenAPI 3.1, 18 paths) |
 | `db/schema.sql` | Azure SQL tables, indexes and level seed data |
 | `db/grant-api-identity.sql` | One-off script giving the API's managed identity database access |
@@ -27,7 +27,7 @@ Azure PaaS, no VNet yet, created with Terraform and run by Spacelift.
 | Images | Container Registry, Basic | about $5 |
 | Secrets | Key Vault, Standard | cents |
 | Logs | Log Analytics, capped at 0.5 GB a day | $0 to a few dollars |
-| Terraform runs | Spacelift Free (2 users) | $0 |
+| OpenTofu runs | Spacelift Free (2 users) | $0 |
 
 So expect about $5 to $10 a month until real users arrive. A $20 budget alert on the
 resource group emails you at 50% spent and at 100% forecast. Check the Azure pricing
@@ -83,14 +83,14 @@ level completes when its money target is done and the streak has reached 30 days
 
 ## Setting it up
 
-### 1. Before Terraform
+### 1. Before the first OpenTofu run
 
 1. Create an Entra ID security group for SQL admins and note its name and object ID.
 2. Create the Spacelift Azure integration (Spacelift makes the app registration and
    rotates its secret), then give it **Contributor** and **Role Based Access Control
    Administrator** on the subscription. Full steps:
    [docs/setup-azure-and-spacelift.md](docs/setup-azure-and-spacelift.md).
-3. Create the Entra External ID tenant in the portal (Terraform can't create the
+3. Create the Entra External ID tenant in the portal (OpenTofu can't create the
    tenant). Register two apps in it: **Penzy API** (expose a scope such as
    `api://penzy-api/access`) and **Penzy web** (single-page app, redirect URI is the
    Static Web App address, which you get after the first apply).
