@@ -126,6 +126,39 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         return ToResponse(level);
     }
 
+    /// <summary>
+    /// Go back to a finished level (e.g. the emergency fund was spent on an emergency).
+    /// The level is active again, every level after it is locked again (amounts kept),
+    /// and the completion points of each level that is no longer finished are taken back.
+    /// </summary>
+    public async Task<ReopenedResponse> ReopenLevelAsync(Caller caller, int levelNumber)
+    {
+        if (levelNumber is < 1 or > 7) throw ApiException.BadRequest("level must be 1 to 7.");
+
+        var user = await GetOrCreateUserAsync(caller);
+        var today = UserClock.Today(Now, user.TimeZone);
+        var levels = await store.GetLevelsAsync(user.Id);
+        var level = levels.Single(l => l.Level == levelNumber);
+        if (level.Status != LevelStatus.Done)
+            throw ApiException.Conflict("level_not_done", "Only a finished level can be reopened.");
+
+        var pointsLost = levels.Where(l => l.Level >= levelNumber && l.Status == LevelStatus.Done).Sum(l => l.CompletionPoints);
+        var changed = new List<UserLevel>
+        {
+            level with { Status = LevelStatus.Active, MoneyDone = false, CompletedAt = null, StartedOn = today },
+        };
+        changed.AddRange(levels
+            .Where(l => l.Level > levelNumber && l.Status != LevelStatus.Locked)
+            .Select(l => l with { Status = LevelStatus.Locked, MoneyDone = false, CompletedAt = null, StartedOn = null }));
+
+        var takeBack = pointsLost == 0 ? null
+            : new PointEvent(0, user.Id, today, Kinds.LevelReopened, -pointsLost, 1.00m, -pointsLost, null, NowUtc);
+        await store.ReopenLevelAsync(user.Id, changed, takeBack);
+
+        var after = levels.Select(l => changed.SingleOrDefault(c => c.Level == l.Level) ?? l).Select(ToResponse).ToList();
+        return new ReopenedResponse(after, pointsLost, await store.SumPointsAsync(user.Id));
+    }
+
     private static LevelResponse ToResponse(UserLevel l) =>
         new(l.Level, l.Name, l.Status, l.CompletionPoints, l.TargetCents, l.ProgressCents, l.MoneyDone, l.CompletedAt);
 

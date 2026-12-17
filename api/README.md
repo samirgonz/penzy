@@ -6,7 +6,7 @@ ASP.NET Core minimal API on .NET 10 (LTS, supported to November 2028), implement
 | Path | What it is |
 |---|---|
 | `src/Penzy.Api/Program.cs` | Hosting: sign-in, CORS, error responses |
-| `src/Penzy.Api/Endpoints.cs` | The 22 operations in `openapi.yaml`, each calling `PenzyService` |
+| `src/Penzy.Api/Endpoints.cs` | The 23 operations in `openapi.yaml`, each calling `PenzyService` |
 | `src/Penzy.Api/PenzyService.cs` | Every rule: points, streaks, urges, levels, circle privacy |
 | `src/Penzy.Api/Domain/` | Pure logic: point and streak rules, the urge parser, invite codes |
 | `src/Penzy.Api/Data/` | `IPenzyStore` and its Azure SQL version (Dapper) |
@@ -40,9 +40,16 @@ The container app sets all of these (`infra/container-app-api.tf`).
 - **Buying an urge** makes today not clean and takes back today's clean-day points.
 - **A level completes** when its money is marked done and the streak is at least 30
   days; the next level becomes active and the completion points are awarded.
+- **Going back** (`POST /roadmap/levels/{level}/reopen`) works only on a finished
+  level. It becomes active again with money not done, every level after it is locked
+  again (target and progress kept), and one negative `level_reopened` point event takes
+  back the completion points of every level that is no longer finished. The levels and
+  the points change in one transaction. Finishing a level again awards its points
+  again.
 - **`/urges/parse`** is plain rules, no AI: numbers, `$`, `k`, `grand` and spoken
   numbers ("two thousand dollars"). The app shows the result for the user to fix.
-- **Privacy:** money fields never appear in circle responses. Someone who doesn't share
+- **Privacy:** money fields never appear in circle responses, and `level_reopened`
+  events never appear in the circle feed. Someone who doesn't share
   with you gets the same 404 as someone who doesn't exist.
 - **Errors** always have the `Error` shape. A paused database answers 503
   `database_waking_up` with `Retry-After: 30`.

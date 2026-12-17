@@ -15,6 +15,8 @@ public sealed record LevelResponse(
 
 public sealed record UpdateLevelRequest(long? TargetCents, long? ProgressCents, bool? MoneyDone);
 
+public sealed record ReopenedResponse(IReadOnlyList<LevelResponse> Levels, int PointsLost, int TotalPoints);
+
 public sealed record TodayResponse(DateOnly Day, bool CheckedIn, bool? CleanDay, string? GoalFirst, int WaitingUrges, int PointsToday);
 
 public sealed record AwardResponse(bool Awarded, int BasePoints, double Multiplier, int Points, int TotalPoints);

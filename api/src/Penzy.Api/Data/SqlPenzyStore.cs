@@ -141,7 +141,30 @@ public sealed class SqlPenzyStore(SqlConnectionFactory connections) : IPenzyStor
     public async Task SaveLevelAsync(Guid userId, UserLevel level)
     {
         await using var db = await OpenAsync();
-        await db.ExecuteAsync(
+        await UpdateLevelAsync(db, null, userId, level);
+    }
+
+    public async Task ReopenLevelAsync(Guid userId, IReadOnlyList<UserLevel> changed, PointEvent? pointsTakenBack)
+    {
+        await using var db = await OpenAsync();
+        await using var tx = (SqlTransaction)await db.BeginTransactionAsync();
+        foreach (var level in changed)
+            await UpdateLevelAsync(db, tx, userId, level);
+        if (pointsTakenBack is { } e)
+        {
+            await db.ExecuteAsync(
+                """
+                INSERT INTO dbo.point_events (user_id, day, kind, base_points, multiplier, points, ref_id)
+                VALUES (@UserId, @day, @Kind, @BasePoints, @Multiplier, @Points, @RefId)
+                """,
+                new { e.UserId, day = ToSqlDate(e.Day), e.Kind, e.BasePoints, e.Multiplier, e.Points, e.RefId },
+                tx);
+        }
+        await tx.CommitAsync();
+    }
+
+    private static Task UpdateLevelAsync(SqlConnection db, SqlTransaction? tx, Guid userId, UserLevel level) =>
+        db.ExecuteAsync(
             """
             UPDATE dbo.user_levels
             SET status = @Status, target_cents = @TargetCents, progress_cents = @ProgressCents, money_done = @MoneyDone,
@@ -153,8 +176,8 @@ public sealed class SqlPenzyStore(SqlConnectionFactory connections) : IPenzyStor
                 userId, level.Level, level.Status, level.TargetCents, level.ProgressCents, level.MoneyDone,
                 StartedOn = level.StartedOn is null ? (DateTime?)null : ToSqlDate(level.StartedOn.Value),
                 level.CompletedAt,
-            });
-    }
+            },
+            tx);
 
     public async Task<IReadOnlyDictionary<Guid, int>> GetCurrentLevelsAsync(IReadOnlyCollection<Guid> userIds)
     {

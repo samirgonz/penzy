@@ -12,6 +12,8 @@ info:
     - urge logged, then skipped after the 24-hour wait: 25 bonus
     - pay your goal first ("moved" or "nothing this time"): 50
     - level complete: 500, doubling each level up to 32,000
+    - going back to a finished level: minus the completion points of that level and of
+      every finished level after it (they're earned again by finishing them again)
     Streak multiplier on all daily points: 1.5x from 7 days in a row, 2x from 30 (maximum).
     A missed day resets the streak; one free freeze per calendar month covers a single missed day.
 
@@ -127,6 +129,24 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409": { description: Level is locked or already done, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /roadmap/levels/{level}/reopen:
+    post:
+      tags: [roadmap]
+      summary: Go back to a finished level
+      description: |
+        For when money from a finished level is spent again, e.g. the emergency fund
+        after an emergency. The level becomes active again (moneyDone false), every
+        level after it is locked again (their target and progress are kept), and the
+        completion points of each level that is no longer finished are taken back as a
+        level_reopened point event, which never appears in the circle feed.
+      parameters:
+        - { name: level, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 7 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Reopened" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: The level isn't finished, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /today:
     get:
@@ -408,6 +428,16 @@ components:
         progressCents: { type: [integer, "null"], description: Private }
         moneyDone: { type: boolean }
         completedAt: { type: [string, "null"], format: date-time }
+
+    Reopened:
+      type: object
+      properties:
+        levels:
+          type: array
+          description: The whole roadmap after going back.
+          items: { $ref: "#/components/schemas/Level" }
+        pointsLost: { type: integer, description: Completion points taken back }
+        totalPoints: { type: integer }
 
     Today:
       type: object

@@ -59,6 +59,8 @@ public static class Kinds
     public const string UrgeSkipped = "urge_skipped";
     public const string GoalFirst = "goal_first";
     public const string LevelComplete = "level_complete";
+    /// <summary>Negative: completion points taken back when going back to a finished level. Never shown in the feed.</summary>
+    public const string LevelReopened = "level_reopened";
 }
 
 public static class LevelStatus

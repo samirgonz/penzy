@@ -1,6 +1,7 @@
-# Lets the API workflow (.github/workflows/api.yml) push images to this registry, with
-# no secret: GitHub's OIDC token for the repository's environment is exchanged for an
-# Entra token of this identity. It can push and pull images and do nothing else.
+# The identity penzy's GitHub workflows sign in as, with no secret: GitHub's OIDC token
+# for the repository's environment is exchanged for an Entra token of this identity.
+# It can push and pull images (api.yml) and list the Static Web App's deployment token
+# (web.yml), and do nothing else.
 module "github_identity" {
   source  = "Azure/avm-res-managedidentity-userassignedidentity/azurerm"
   version = "0.6.0"

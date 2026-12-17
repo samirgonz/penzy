@@ -133,6 +133,15 @@ public class HttpTests : IClassFixture<HttpTests.Api>
     }
 
     [Fact]
+    public async Task Reopening_an_unfinished_level_is_a_conflict()
+    {
+        var client = Client(Token("oid-http-reopen"));
+        var response = await client.PostAsync("/roadmap/levels/1/reopen", null);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("level_not_done", (await Json(response)).GetProperty("code").GetString());
+    }
+
+    [Fact]
     public async Task Urge_round_trip()
     {
         var client = Client(Token("oid-http-urge"));

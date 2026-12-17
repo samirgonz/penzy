@@ -71,14 +71,16 @@ CREATE TABLE dbo.urges (
 );
 CREATE INDEX ix_urges_user_status ON dbo.urges (user_id, status, decide_after);
 
-/* Ledger of every point earned. The leaderboard sums this table. */
+/* Ledger of every point earned or lost. The leaderboard sums this table.
+   level_reopened is negative: going back to a finished level takes back its
+   completion points (and those of every finished level after it). */
 CREATE TABLE dbo.point_events (
     id           BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT pk_point_events PRIMARY KEY,
     user_id      UNIQUEIDENTIFIER NOT NULL CONSTRAINT fk_pe_user REFERENCES dbo.users(id) ON DELETE CASCADE,
     day          DATE             NOT NULL,
     kind         VARCHAR(16)      NOT NULL CONSTRAINT ck_pe_kind
-                 CHECK (kind IN ('checkin','clean_day','urge_skipped','goal_first','level_complete')),
-    base_points  INT              NOT NULL,     -- 10, 10, 25, 50, or the level's completion_points
+                 CHECK (kind IN ('checkin','clean_day','urge_skipped','goal_first','level_complete','level_reopened')),
+    base_points  INT              NOT NULL,     -- 10, 10, 25, 50, or the level's completion_points (negative for level_reopened)
     multiplier   DECIMAL(3,2)     NOT NULL,     -- 1.00, 1.50 (7-day streak) or 2.00 (30-day streak)
     points       INT              NOT NULL,     -- base_points * multiplier, rounded
     ref_id       UNIQUEIDENTIFIER NULL,         -- the urge, for urge_skipped
