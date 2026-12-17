@@ -8,7 +8,7 @@ module "key_vault" {
   parent_id                  = module.resource_group.resource_id
   tenant_id                  = data.azurerm_client_config.current.tenant_id
   sku_name                   = "standard"
-  purge_protection_enabled   = false # turn on for prod; it can't be turned off again
+  purge_protection_enabled   = local.key_vault_purge_protection # can't be turned off once on
   soft_delete_retention_days = 7
 
   # No VNet in the MVP: the API reaches Key Vault over the public endpoint,

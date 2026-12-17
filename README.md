@@ -65,7 +65,17 @@ group have one.
 3. Add private endpoints for Key Vault and the registry (the registry needs Premium).
 4. Put Front Door with WAF in front of the API, or move the front end to Static Web
    Apps Standard and link the API as its backend.
-5. Turn on Key Vault purge protection and SQL auditing.
+5. Turn on SQL auditing. (Key Vault purge protection is already on in UAT and prod;
+   see below.)
+
+### Key Vault purge protection
+
+Purge protection is on in every environment except dev (`local.key_vault_purge_protection`
+in `infra/locals.tf`), and `environment` must be `dev`, `uat` or `prod`. The Azure landing
+zone policy denies Key Vaults without purge protection; the dev subscription has a policy
+exemption for it, set up in the SamirSystemALZ repo (`landing-zones/online/penzy`). Once a
+vault has purge protection it can't be turned off, and a deleted vault's name stays taken
+for the soft-delete period (7 days here).
 
 ## Points rules the API enforces
 

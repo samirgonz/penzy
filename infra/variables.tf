@@ -5,9 +5,14 @@ variable "project" {
 }
 
 variable "environment" {
-  description = "Environment name, e.g. dev or prod."
+  description = "Environment name: dev, uat or prod. Only dev runs without Key Vault purge protection."
   type        = string
   default     = "dev"
+
+  validation {
+    condition     = contains(["dev", "uat", "prod"], var.environment)
+    error_message = "environment must be dev, uat or prod."
+  }
 }
 
 variable "location" {
