@@ -1,5 +1,12 @@
 # Setting up Azure and Spacelift for Penzy
 
+> **Now managed from SamirSystemALZ.** The `penzy-dev` stack, its `penzy-dev` Azure
+> integration, its variables and its Azure roles are created by the SamirSystemALZ
+> repo (`spacelift/` and `landing-zones/online/penzy/`); follow `spacelift/README.md`
+> there. From this guide you still need **steps 1 and 2** (SQL admin group, resource
+> providers) and **step 9** (first plan). Steps 3 to 8 are kept for reference only;
+> don't do them by hand, or you'll end up with a second integration and stack.
+
 These steps get Spacelift running the OpenTofu code in `infra/` against your Azure
 subscription. Plan on about 45 minutes. Nothing here costs money until the first
 `apply`.
