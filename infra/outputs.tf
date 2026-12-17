@@ -41,7 +41,9 @@ output "key_vault_uri" {
 
 output "static_web_app_id" {
   description = "Set as the SWA_RESOURCE_ID variable of the GitHub environment the web workflow uses."
-  value       = module.static_web_app.resource_id
+  # Built from its parts: the module's resource_id is marked sensitive (the resource holds
+  # the deployment key), but the ID itself isn't secret.
+  value = "${module.resource_group.resource_id}/providers/Microsoft.Web/staticSites/${module.static_web_app.name}"
 }
 
 output "swa_deployment_token" {
