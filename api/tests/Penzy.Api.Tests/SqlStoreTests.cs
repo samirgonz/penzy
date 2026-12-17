@@ -58,8 +58,18 @@ public class SqlStoreTests
             Assert.Equal((100_000L, 40_000L), (level.TargetCents!.Value, level.ProgressCents!.Value));
             var debtFree = await service.UpdateLevelAsync(ana, 2, new UpdateLevelRequest(null, null, true));
             Assert.Equal((LevelStatus.Done, Payout.Paid), (debtFree.Status, debtFree.Payout));
-            var reopened = await service.UpdateLevelAsync(ana, 2, new UpdateLevelRequest(null, null, false));
-            Assert.Equal((LevelStatus.Upcoming, Payout.ClawedBack), (reopened.Status, reopened.Payout));
+            var debtReopened = await service.UpdateLevelAsync(ana, 2, new UpdateLevelRequest(null, null, false));
+            Assert.Equal((LevelStatus.Upcoming, Payout.ClawedBack), (debtReopened.Status, debtReopened.Payout));
+
+            // Going back: pretend level 1 was finished, then reopen it (one transaction, negative points).
+            var levels = await store.GetLevelsAsync(me.Id);
+            var day = DateOnly.FromDateTime(DateTime.UtcNow);
+            await store.SaveLevelAsync(me.Id, levels[0] with { Status = LevelStatus.Done, MoneyDone = true, CompletedAt = DateTime.UtcNow, Payout = Payout.Paid });
+            await store.SaveLevelAsync(me.Id, levels[1] with { Status = LevelStatus.Active, StartedOn = day });
+            await store.TryAddPointEventAsync(new PointEvent(0, me.Id, day, Kinds.LevelComplete, 500, 1.00m, 500, null, DateTime.UtcNow));
+            var reopened = await service.ReopenLevelAsync(ana, 1);
+            Assert.Equal((500, 0), (reopened.PointsLost, reopened.TotalPoints));
+            Assert.Equal([LevelStatus.Active, LevelStatus.Upcoming], (await service.GetRoadmapAsync(ana)).Take(2).Select(l => l.Status));
 
             // Today and points; the second check-in hits the unique index.
             Assert.True((await service.CheckInAsync(ana)).Awarded);
@@ -94,6 +104,8 @@ public class SqlStoreTests
             var feed = await service.GetFeedAsync(ben, 50);
             Assert.Contains(feed, f => f.Kind == Kinds.UrgeSkipped);
             Assert.Contains(feed, f => f.Kind == Kinds.Checkin);
+            Assert.Contains(feed, f => f.Kind == Kinds.LevelComplete);
+            Assert.DoesNotContain(feed, f => f.Kind == Kinds.LevelReopened);
 
             var profile = await service.GetProfileAsync(ben, me.Id);
             Assert.Equal(("$1,000 starter emergency fund", 0), (profile.LevelName, profile.HiddenConnections));

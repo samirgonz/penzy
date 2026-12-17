@@ -79,7 +79,9 @@ CREATE TABLE dbo.urges (
 );
 CREATE INDEX ix_urges_user_status ON dbo.urges (user_id, status, decide_after);
 
-/* Ledger of every point earned. The leaderboard sums this table. */
+/* Ledger of every point earned or lost. The leaderboard sums this table.
+   level_reopened is negative: a finished level whose money target stops being met
+   loses its completion points (see the level rules above). */
 CREATE TABLE dbo.point_events (
     id           BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT pk_point_events PRIMARY KEY,
     user_id      UNIQUEIDENTIFIER NOT NULL CONSTRAINT fk_pe_user REFERENCES dbo.users(id) ON DELETE CASCADE,

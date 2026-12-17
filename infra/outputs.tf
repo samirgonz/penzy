@@ -39,6 +39,11 @@ output "key_vault_uri" {
   value = module.key_vault.uri
 }
 
+output "static_web_app_id" {
+  description = "Set as the SWA_RESOURCE_ID variable of the GitHub environment the web workflow uses."
+  value       = module.static_web_app.resource_id
+}
+
 output "swa_deployment_token" {
   description = "Put this in the GitHub secret the Static Web Apps deploy action reads."
   value       = module.static_web_app.api_key

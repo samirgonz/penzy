@@ -1,0 +1,88 @@
+# Tests and builds the front end on every change to web/, and on main deploys it to the
+# dev Static Web App. The deployment token is fetched at deploy time with the GitHub
+# identity's "penzy dev Static Web App deployer" role, so no copy of it is stored.
+#
+# Set up once, in the GitHub environment "dev" (penzy-dev outputs):
+#   AZURE_CLIENT_ID = github_client_id, AZURE_TENANT_ID = tenant_id,
+#   SWA_RESOURCE_ID = static_web_app_id
+# The app's own settings (sign-in tenant, client ID, API URL) are in web/.env.
+name: web
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/web.yml"]
+  pull_request:
+    paths: ["web/**", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: web/dist
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write # for the OIDC sign-in to Azure
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Get the deployment token
+        id: token
+        env:
+          SWA_RESOURCE_ID: ${{ vars.SWA_RESOURCE_ID }}
+        run: |
+          token=$(az rest --method post \
+            --url "https://management.azure.com${SWA_RESOURCE_ID}/listSecrets?api-version=2022-09-01" \
+            --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          echo "value=$token" >> "$GITHUB_OUTPUT"
+
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.token.outputs.value }}
+          action: upload
+          app_location: site
+          output_location: ""
+          skip_app_build: true
+          skip_api_build: true

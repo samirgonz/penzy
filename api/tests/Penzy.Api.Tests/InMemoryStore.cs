@@ -83,6 +83,16 @@ public sealed class InMemoryStore : IPenzyStore
         return Task.CompletedTask;
     }
 
+    public Task SaveLevelsAsync(Guid userId, IReadOnlyList<UserLevel> changed, PointEvent? pointEvent)
+    {
+        lock (_gate)
+        {
+            foreach (var level in changed) SaveLevelAsync(userId, level);
+            if (pointEvent is { } e) _events.Add(e with { Id = _nextEventId++, CreatedAt = Clock.GetUtcNow().UtcDateTime });
+        }
+        return Task.CompletedTask;
+    }
+
     public Task<IReadOnlyDictionary<Guid, int>> GetCurrentLevelsAsync(IReadOnlyCollection<Guid> userIds)
     {
         lock (_gate)
@@ -230,7 +240,6 @@ public sealed class InMemoryStore : IPenzyStore
         {
             var feed = _events
                 .Where(e => _links.Contains((e.UserId, viewerId)))
-                .Where(e => e.Kind != Kinds.LevelReopened) // only the owner sees a level reopen
                 .Where(e =>
                 {
                     var s = _sharing.GetValueOrDefault(e.UserId) ?? Sharing.Default;
@@ -239,7 +248,8 @@ public sealed class InMemoryStore : IPenzyStore
                         Kinds.UrgeSkipped => s.ShareUrges,
                         Kinds.GoalFirst => s.ShareGoalFirst,
                         Kinds.Checkin => s.ShareCheckins,
-                        _ => true,
+                        Kinds.CleanDay or Kinds.LevelComplete => true,
+                        _ => false, // level_reopened and anything new stay private
                     };
                 })
                 .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)

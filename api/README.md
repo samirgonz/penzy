@@ -6,7 +6,7 @@ ASP.NET Core minimal API on .NET 10 (LTS, supported to November 2028), implement
 | Path | What it is |
 |---|---|
 | `src/Penzy.Api/Program.cs` | Hosting: sign-in, CORS, error responses |
-| `src/Penzy.Api/Endpoints.cs` | The 22 operations in `openapi.yaml`, each calling `PenzyService` |
+| `src/Penzy.Api/Endpoints.cs` | The 23 operations in `openapi.yaml`, each calling `PenzyService` |
 | `src/Penzy.Api/PenzyService.cs` | Every rule: points, streaks, urges, levels, circle privacy |
 | `src/Penzy.Api/Domain/` | Pure logic: point and streak rules, the urge parser, invite codes |
 | `src/Penzy.Api/Data/` | `IPenzyStore` and its Azure SQL version (Dapper) |
@@ -41,13 +41,16 @@ The container app sets all of these (`infra/container-app-api.tf`).
 - **A level completes** as soon as its money target is met (`moneyDone`, or progress
   reaching the target), in any order, so several can complete at once. The lowest level
   not done is active; the rest are upcoming. The first completion awards its points.
-- **A level reopens** when its target stops being met; a `level_reopened` event takes
-  its completion points back. Completion points pay out once per level, so completing
-  it again earns nothing (`payout` goes `none` → `paid` → `clawed`). Reopens stay out
-  of the circle feed. The streak never gates a level.
+- **A level reopens** when its target stops being met, through `PUT` (moneyDone false
+  or progress below target) or `POST /roadmap/levels/{level}/reopen`. Only that level
+  reopens; a `level_reopened` event takes its completion points back. Completion points
+  pay out once per level, so completing it again earns nothing (`payout` goes `none` →
+  `paid` → `clawed`). The levels and the points change in one transaction. Reopens stay
+  out of the circle feed. The streak never gates a level.
 - **`/urges/parse`** is plain rules, no AI: numbers, `$`, `k`, `grand` and spoken
   numbers ("two thousand dollars"). The app shows the result for the user to fix.
-- **Privacy:** money fields never appear in circle responses. Someone who doesn't share
+- **Privacy:** money fields never appear in circle responses, and `level_reopened`
+  events never appear in the circle feed. Someone who doesn't share
   with you gets the same 404 as someone who doesn't exist.
 - **Errors** always have the `Error` shape. A paused database answers 503
   `database_waking_up` with `Retry-After: 30`.

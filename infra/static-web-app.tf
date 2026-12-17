@@ -11,6 +11,17 @@ module "static_web_app" {
   sku_tier            = "Free"
   sku_size            = "Free"
 
+  # The web workflow (.github/workflows/web.yml) lists the deployment token at deploy
+  # time with this role, defined per environment in SamirSystemALZ (alz-penzy): read
+  # this app and list its token, nothing else.
+  role_assignments = {
+    github_deployer = {
+      role_definition_id_or_name = "penzy ${var.environment} Static Web App deployer"
+      principal_id               = module.github_identity.principal_id
+      principal_type             = "ServicePrincipal"
+    }
+  }
+
   tags             = local.tags
   enable_telemetry = var.enable_telemetry
 }

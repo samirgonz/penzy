@@ -11,12 +11,15 @@ Azure PaaS, no VNet yet, written as infrastructure code and run with OpenTofu by
 | Path | What it is |
 |---|---|
 | `infra/` | OpenTofu code for every Azure resource, one file each, built on Azure Verified Modules |
-| `api/openapi.yaml` | The API contract (OpenAPI 3.1, 18 paths) |
+| `api/openapi.yaml` | The API contract (OpenAPI 3.1, 19 paths) |
 | `api/src/Penzy.Api/` | The API: ASP.NET Core minimal API on .NET 10 (see [api/README.md](api/README.md)) |
 | `api/tests/` | Unit and HTTP tests (in-memory store, signed test tokens) |
 | `api/Dockerfile` | Non-root image on port 8080 |
 | `.github/workflows/api.yml` | Tests every change to `api/`; on `main` also pushes the image to the registry |
+| `web/` | The front end: React, Vite and TypeScript, signing in with Entra External ID (see [web/README.md](web/README.md)) |
+| `.github/workflows/web.yml` | Tests and builds every change to `web/`; on `main` also deploys it to the Static Web App |
 | `db/schema.sql` | Azure SQL tables, indexes and level seed data |
+| `db/migrations/` | Changes for a database created from an older `schema.sql`, run once in order |
 | `db/grant-api-identity.sql` | One-off script giving the API's managed identity database access |
 | `docs/` | The architecture diagram and its Mermaid source |
 
@@ -90,6 +93,7 @@ for the soft-delete period (7 days here).
 | Log an urge, then skip it after the 24-hour wait | 25 bonus |
 | Pay your goal first (any amount, or "nothing this time") | 50 |
 | Finish a level | 500, doubling to 32,000 at level 7 (paid once per level) |
+| A finished level's money stops being met | Minus that level's completion points |
 
 Daily points multiply by 1.5 from a 7-day streak and by 2 from a 30-day streak (the
 maximum). A missed day resets the streak, except for one free freeze a month. The
@@ -100,6 +104,11 @@ $1,000 saved and no debt clears levels 1 and 2 on day one. If a level's target l
 stops being met, the level reopens and its completion points come off. Each level pays
 its completion points only once, so completing it again after that earns nothing more,
 which stops anyone moving money in and out to farm points.
+
+Going back (the "reopen" button) is for when a level's money gets used, such as the
+emergency fund after an emergency. Only that level reopens; the levels after it keep
+their own status, since each is judged on its own target. Friends see the new level
+and points, but a reopen never appears in their feed.
 
 ## Setting it up
 
@@ -136,9 +145,12 @@ so no long-lived secret has to be stored in the stack.
 
 1. Connect to the database as a member of the admin group (Azure Data Studio or
    `sqlcmd -G`), run `db/schema.sql`, then `db/grant-api-identity.sql` with the
-   `api_identity_name` output filled in.
-2. Put the `swa_deployment_token` output into the GitHub secret the Static Web Apps
-   deploy action uses.
+   `api_identity_name` output filled in. A database created from an older
+   `schema.sql` instead needs each script in `db/migrations/` it hasn't had yet, run
+   before deploying the API image that needs it.
+2. Add `SWA_RESOURCE_ID` (the `static_web_app_id` output) to the GitHub environment
+   **dev** (step 3 creates it). The web workflow uses it to fetch the deployment token
+   at deploy time, so the token is never stored.
 3. In GitHub, create the environment **dev** with the variables `AZURE_CLIENT_ID`
    (the `github_client_id` output), `AZURE_TENANT_ID` (`tenant_id`) and
    `ACR_LOGIN_SERVER` (`acr_login_server`). The next push to `main` that touches

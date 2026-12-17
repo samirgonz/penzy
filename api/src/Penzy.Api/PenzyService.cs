@@ -100,10 +100,8 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         if (request.TargetCents < 0 || request.ProgressCents < 0) throw ApiException.BadRequest("Amounts can't be negative.");
 
         var user = await GetOrCreateUserAsync(caller);
-        var today = UserClock.Today(Now, user.TimeZone);
-        var levels = (await store.GetLevelsAsync(user.Id)).ToList();
-        var index = levels.FindIndex(l => l.Level == levelNumber);
-        var before = levels[index];
+        var levels = await store.GetLevelsAsync(user.Id);
+        var before = levels.Single(l => l.Level == levelNumber);
 
         var target = request.TargetCents ?? before.TargetCents;
         var progress = request.ProgressCents ?? before.ProgressCents;
@@ -111,45 +109,76 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         var moneyDone = request.MoneyDone
                         ?? (amountsChanged && target is not null && progress is not null ? progress >= target : before.MoneyDone);
 
-        var level = before with { TargetCents = target, ProgressCents = progress, MoneyDone = moneyDone };
-        var wasDone = before.Status == LevelStatus.Done;
+        var (after, _) = await ApplyLevelAsync(user, levels,
+            before with { TargetCents = target, ProgressCents = progress, MoneyDone = moneyDone });
+        return ToResponse(after.Single(l => l.Level == levelNumber));
+    }
 
-        if (moneyDone && !wasDone)
+    /// <summary>
+    /// Go back to a finished level (e.g. the emergency fund was spent on an emergency):
+    /// the same as marking its money not done. Only that level reopens; its completion
+    /// points come off if it still holds them. Levels after it keep their own status.
+    /// </summary>
+    public async Task<ReopenedResponse> ReopenLevelAsync(Caller caller, int levelNumber)
+    {
+        if (levelNumber is < 1 or > 7) throw ApiException.BadRequest("level must be 1 to 7.");
+
+        var user = await GetOrCreateUserAsync(caller);
+        var levels = await store.GetLevelsAsync(user.Id);
+        var level = levels.Single(l => l.Level == levelNumber);
+        if (level.Status != LevelStatus.Done)
+            throw ApiException.Conflict("level_not_done", "Only a finished level can be reopened.");
+
+        var (after, pointEvent) = await ApplyLevelAsync(user, levels, level with { MoneyDone = false });
+        var pointsLost = pointEvent is { Kind: Kinds.LevelReopened } ? -pointEvent.Points : 0;
+        return new ReopenedResponse(after.Select(ToResponse).ToList(), pointsLost, await store.SumPointsAsync(user.Id));
+    }
+
+    /// <summary>
+    /// Applies one level's new amounts and moneyDone: completes it (paying its points the
+    /// first time) or reopens it (taking them back if it holds them), then sets the lowest
+    /// level not done as active. Saves the levels and any point event in one transaction.
+    /// </summary>
+    private async Task<(IReadOnlyList<UserLevel> Levels, PointEvent? PointEvent)> ApplyLevelAsync(
+        User user, IReadOnlyList<UserLevel> levels, UserLevel level)
+    {
+        var today = UserClock.Today(Now, user.TimeZone);
+        var wasDone = levels.Single(l => l.Level == level.Level).Status == LevelStatus.Done;
+        PointEvent? pointEvent = null;
+
+        if (level.MoneyDone && !wasDone)
         {
             level = level with { Status = LevelStatus.Done, CompletedAt = NowUtc };
             if (level.Payout == Payout.None)
             {
                 level = level with { Payout = Payout.Paid };
-                await store.TryAddPointEventAsync(new PointEvent(
-                    0, user.Id, today, Kinds.LevelComplete, level.CompletionPoints, 1.00m, level.CompletionPoints, null, NowUtc));
+                pointEvent = new PointEvent(
+                    0, user.Id, today, Kinds.LevelComplete, level.CompletionPoints, 1.00m, level.CompletionPoints, null, NowUtc);
             }
         }
-        else if (!moneyDone && wasDone)
+        else if (!level.MoneyDone && wasDone)
         {
             level = level with { Status = LevelStatus.Upcoming, CompletedAt = null };
             if (level.Payout == Payout.Paid)
             {
                 level = level with { Payout = Payout.ClawedBack };
-                await store.TryAddPointEventAsync(new PointEvent(
-                    0, user.Id, today, Kinds.LevelReopened, -level.CompletionPoints, 1.00m, -level.CompletionPoints, null, NowUtc));
+                pointEvent = new PointEvent(
+                    0, user.Id, today, Kinds.LevelReopened, -level.CompletionPoints, 1.00m, -level.CompletionPoints, null, NowUtc);
             }
         }
 
-        levels[index] = level;
+        var withLevel = levels.Select(l => l.Level == level.Level ? level : l).ToList();
 
         // The lowest level that isn't done is active; the rest that aren't done are upcoming.
-        var activeLevel = levels.FirstOrDefault(l => l.Status != LevelStatus.Done)?.Level;
-        for (var i = 0; i < levels.Count; i++)
-        {
-            var l = levels[i];
-            var updated = l.Status == LevelStatus.Done ? l
-                : l.Level == activeLevel ? l with { Status = LevelStatus.Active, StartedOn = l.StartedOn ?? today }
-                : l with { Status = LevelStatus.Upcoming };
-            if (i == index || updated != l) await store.SaveLevelAsync(user.Id, updated);
-            levels[i] = updated;
-        }
+        var activeLevel = withLevel.FirstOrDefault(l => l.Status != LevelStatus.Done)?.Level;
+        var after = withLevel.Select(l =>
+            l.Status == LevelStatus.Done ? l
+            : l.Level == activeLevel ? l with { Status = LevelStatus.Active, StartedOn = l.StartedOn ?? today }
+            : l with { Status = LevelStatus.Upcoming }).ToList();
 
-        return ToResponse(levels[index]);
+        var changed = after.Where((l, i) => l.Level == level.Level || l != levels[i]).ToList();
+        await store.SaveLevelsAsync(user.Id, changed, pointEvent);
+        return (after, pointEvent);
     }
 
     private static LevelResponse ToResponse(UserLevel l) =>

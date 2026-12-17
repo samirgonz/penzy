@@ -61,7 +61,7 @@ public static class Kinds
     public const string GoalFirst = "goal_first";
     public const string LevelComplete = "level_complete";
 
-    /// <summary>A done level whose money target is no longer met: its completion points come off.</summary>
+    /// <summary>Negative: a done level's money target is no longer met, so its completion points come off. Never shown in the feed.</summary>
     public const string LevelReopened = "level_reopened";
 }
 
