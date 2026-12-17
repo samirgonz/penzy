@@ -71,6 +71,12 @@ variable "auth_audience" {
   default     = ""
 }
 
+variable "github_repository" {
+  description = "owner/name of the GitHub repository whose API workflow may push images to the registry."
+  type        = string
+  default     = "samirgonz/penzy"
+}
+
 variable "budget_amount" {
   description = "Monthly budget for the resource group in the subscription's currency."
   type        = number

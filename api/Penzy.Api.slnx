@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Penzy.Api/Penzy.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Penzy.Api.Tests/Penzy.Api.Tests.csproj" />
+  </Folder>
+</Solution>

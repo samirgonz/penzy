@@ -12,6 +12,16 @@ output "acr_login_server" {
   value = module.container_registry.login_server
 }
 
+output "github_client_id" {
+  description = "Set as the AZURE_CLIENT_ID variable of the GitHub environment the API workflow uses."
+  value       = module.github_identity.client_id
+}
+
+output "tenant_id" {
+  description = "Set as the AZURE_TENANT_ID variable of the GitHub environment."
+  value       = data.azurerm_client_config.current.tenant_id
+}
+
 output "sql_server_fqdn" {
   value = local.sql_server_fqdn
 }

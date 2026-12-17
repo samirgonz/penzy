@@ -16,6 +16,11 @@ module "container_registry" {
       principal_id               = module.api_identity.principal_id
       principal_type             = "ServicePrincipal"
     }
+    github_acr_push = {
+      role_definition_id_or_name = "AcrPush"
+      principal_id               = module.github_identity.principal_id
+      principal_type             = "ServicePrincipal"
+    }
   }
 
   tags             = local.tags

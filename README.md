@@ -12,6 +12,10 @@ Azure PaaS, no VNet yet, written as infrastructure code and run with OpenTofu by
 |---|---|
 | `infra/` | OpenTofu code for every Azure resource, one file each, built on Azure Verified Modules |
 | `api/openapi.yaml` | The API contract (OpenAPI 3.1, 18 paths) |
+| `api/src/Penzy.Api/` | The API: ASP.NET Core minimal API on .NET 10 (see [api/README.md](api/README.md)) |
+| `api/tests/` | Unit and HTTP tests (in-memory store, signed test tokens) |
+| `api/Dockerfile` | Non-root image on port 8080 |
+| `.github/workflows/api.yml` | Tests every change to `api/`; on `main` also pushes the image to the registry |
 | `db/schema.sql` | Azure SQL tables, indexes and level seed data |
 | `db/grant-api-identity.sql` | One-off script giving the API's managed identity database access |
 | `docs/` | The architecture diagram and its Mermaid source |
@@ -129,8 +133,12 @@ so no long-lived secret has to be stored in the stack.
    `api_identity_name` output filled in.
 2. Put the `swa_deployment_token` output into the GitHub secret the Static Web Apps
    deploy action uses.
-3. Build and push the API image to the `acr_login_server` output, then set
-   `TF_VAR_api_image` and `TF_VAR_api_port = 8080` in Spacelift and apply again.
+3. In GitHub, create the environment **dev** with the variables `AZURE_CLIENT_ID`
+   (the `github_client_id` output), `AZURE_TENANT_ID` (`tenant_id`) and
+   `ACR_LOGIN_SERVER` (`acr_login_server`). The next push to `main` that touches
+   `api/` (or running the **api** workflow by hand) pushes
+   `<acr_login_server>/penzy-api:<commit sha>`; the run summary shows it. Set
+   `TF_VAR_api_image` to it and `TF_VAR_api_port = 8080` in Spacelift and apply again.
 4. Set `TF_VAR_auth_issuer` and `TF_VAR_auth_audience` from the External ID tenant
    and apply again.
 
@@ -148,7 +156,8 @@ Role assignments are passed to the module of the resource they grant access to.
 | `resource-group.tf` | Resource group | `avm-res-resources-resourcegroup` 0.5.0 |
 | `log-analytics.tf` | Log Analytics workspace | `avm-res-operationalinsights-workspace` 0.5.0 |
 | `managed-identity.tf` | The API's user-assigned identity | `avm-res-managedidentity-userassignedidentity` 0.6.0 |
-| `container-registry.tf` | Container registry + AcrPull for the API | `avm-res-containerregistry-registry` 0.9.0 |
+| `container-registry.tf` | Container registry + AcrPull for the API, AcrPush for GitHub | `avm-res-containerregistry-registry` 0.9.0 |
+| `github.tf` | Identity the API workflow signs in as (OIDC, environment `dev` only) | `avm-res-managedidentity-userassignedidentity` 0.6.0 |
 | `key-vault.tf` | Key Vault + its two role assignments | `avm-res-keyvault-vault` 0.13.2 |
 | `sql-server.tf` | Azure SQL server + firewall rule | `avm-res-sql-server` 0.3.0 |
 | `sql-database.tf` | Free-offer database | none: plain `azapi_resource` |
