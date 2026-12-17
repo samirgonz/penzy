@@ -4,7 +4,9 @@ module "sql_server" {
   source  = "Azure/avm-res-sql-server/azurerm"
   version = "0.3.0"
 
-  name                          = "sql-${local.name}-${random_string.suffix.result}"
+  # The region is in the name: a failed create in canadacentral left
+  # sql-penzy-dev-dvmuc reserved there, and Azure won't reuse a name across regions.
+  name                          = "sql-${local.name}-${var.sql_location}-${random_string.suffix.result}"
   location                      = var.sql_location
   resource_group_name           = module.resource_group.name
   server_version                = "12.0"
