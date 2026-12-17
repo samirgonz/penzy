@@ -47,7 +47,7 @@ public class ServiceTests
         var roadmap = await _service.GetRoadmapAsync(Ana);
         Assert.Equal(7, roadmap.Count);
         Assert.Equal(LevelStatus.Active, roadmap[0].Status);
-        Assert.All(roadmap.Skip(1), l => Assert.Equal(LevelStatus.Locked, l.Status));
+        Assert.All(roadmap.Skip(1), l => Assert.Equal(LevelStatus.Upcoming, l.Status));
     }
 
     [Fact]
@@ -240,41 +240,90 @@ public class ServiceTests
     [Fact]
     public void Goal_delay_is_null_without_progress() =>
         Assert.Null(PenzyService.EstimateGoalDelayDays(
-            new UserLevel(1, "x", LevelStatus.Active, 0, 100, 0, false, Today, null), Today, 5_000));
+            new UserLevel(1, "x", LevelStatus.Active, 0, 100, 0, false, Today, null, Payout.None), Today, 5_000));
 
     // ---- levels -----------------------------------------------------------------------
 
     [Fact]
-    public async Task Only_the_active_level_can_change()
+    public async Task Level_updates_reject_bad_input()
     {
-        var locked = await Fails(() => _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(1, null, null)));
-        Assert.Equal((409, "level_locked"), (locked.Status, locked.Code));
         await Fails(() => _service.UpdateLevelAsync(Ana, 8, new UpdateLevelRequest(1, null, null)));
         await Fails(() => _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(-5, null, null)));
     }
 
     [Fact]
-    public async Task Money_done_without_a_30_day_streak_keeps_the_level_active()
+    public async Task Meeting_the_target_completes_the_level_without_a_streak()
     {
-        await SeedStreak(Ana, 10);
-        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 100_000, true));
-        Assert.Equal((LevelStatus.Active, true), (level.Status, level.MoneyDone));
-    }
-
-    [Fact]
-    public async Task Money_done_with_a_30_day_streak_completes_the_level()
-    {
-        await SeedStreak(Ana, 30);
-        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, true));
-        Assert.Equal(LevelStatus.Done, level.Status);
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 100_000, null));
+        Assert.Equal((LevelStatus.Done, true, Payout.Paid), (level.Status, level.MoneyDone, level.Payout));
         Assert.NotNull(level.CompletedAt);
 
         Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
         var completion = _store.Events.Single(e => e.Kind == Kinds.LevelComplete);
         Assert.Equal((500, 1.00m), (completion.Points, completion.Multiplier));
+    }
 
-        var done = await Fails(() => _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(1, null, null)));
-        Assert.Equal("level_done", done.Code);
+    [Fact]
+    public async Task Progress_below_the_target_keeps_the_level_active()
+    {
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 40_000, null));
+        Assert.Equal((LevelStatus.Active, false), (level.Status, level.MoneyDone));
+        Assert.Empty(_store.Events);
+    }
+
+    [Fact]
+    public async Task Several_levels_can_complete_on_day_one()
+    {
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, null, true)); // debt free already
+        Assert.Equal(1, (await _service.GetMeAsync(Ana)).ActiveLevel);
+
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 120_000, null));
+        var roadmap = await _service.GetRoadmapAsync(Ana);
+        Assert.Equal([LevelStatus.Done, LevelStatus.Done, LevelStatus.Active], roadmap.Take(3).Select(l => l.Status));
+        Assert.Equal(3, (await _service.GetMeAsync(Ana)).ActiveLevel);
+        Assert.Equal(1_500, _store.Events.Where(e => e.Kind == Kinds.LevelComplete).Sum(e => e.Points));
+    }
+
+    [Fact]
+    public async Task Falling_below_the_target_reopens_the_level_and_takes_the_points_back_once()
+    {
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 100_000, null));
+
+        var reopened = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 60_000, null));
+        Assert.Equal((LevelStatus.Active, false, Payout.ClawedBack), (reopened.Status, reopened.MoneyDone, reopened.Payout));
+        Assert.Null(reopened.CompletedAt);
+        Assert.Equal(-500, _store.Events.Single(e => e.Kind == Kinds.LevelReopened).Points);
+        Assert.Equal(0, _store.Events.Sum(e => e.Points));
+
+        // Completing it again doesn't pay a second time, and reopening again takes nothing more.
+        var again = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null));
+        Assert.Equal((LevelStatus.Done, Payout.ClawedBack), (again.Status, again.Payout));
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, false));
+        Assert.Single(_store.Events, e => e.Kind == Kinds.LevelComplete);
+        Assert.Single(_store.Events, e => e.Kind == Kinds.LevelReopened);
+        Assert.Equal(0, _store.Events.Sum(e => e.Points));
+    }
+
+    [Fact]
+    public async Task A_reopened_lower_level_becomes_active_again()
+    {
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, true));
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, null, true));
+        Assert.Equal(3, (await _service.GetMeAsync(Ana)).ActiveLevel);
+
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, false));
+        var roadmap = await _service.GetRoadmapAsync(Ana);
+        Assert.Equal([LevelStatus.Active, LevelStatus.Done, LevelStatus.Upcoming], roadmap.Take(3).Select(l => l.Status));
+    }
+
+    [Fact]
+    public async Task Level_reopens_stay_out_of_the_circle_feed()
+    {
+        await Link(Ana, Ben);
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, true));
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, false));
+        var feed = await _service.GetFeedAsync(Ben, null);
+        Assert.DoesNotContain(feed, f => f.Kind == Kinds.LevelReopened);
     }
 
     // ---- circle -----------------------------------------------------------------------

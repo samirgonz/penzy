@@ -89,11 +89,17 @@ for the soft-delete period (7 days here).
 | Clean day: no unplanned purchase | 10 |
 | Log an urge, then skip it after the 24-hour wait | 25 bonus |
 | Pay your goal first (any amount, or "nothing this time") | 50 |
-| Finish a level | 500, doubling to 32,000 at level 7 |
+| Finish a level | 500, doubling to 32,000 at level 7 (paid once per level) |
 
 Daily points multiply by 1.5 from a 7-day streak and by 2 from a 30-day streak (the
-maximum). A missed day resets the streak, except for one free freeze a month. A
-level completes when its money target is done and the streak has reached 30 days.
+maximum). A missed day resets the streak, except for one free freeze a month. The
+streak only drives this multiplier; it doesn't hold levels back.
+
+A level completes as soon as its money target is met, so someone who already has
+$1,000 saved and no debt clears levels 1 and 2 on day one. If a level's target later
+stops being met, the level reopens and its completion points come off. Each level pays
+its completion points only once, so completing it again after that earns nothing more,
+which stops anyone moving money in and out to farm points.
 
 ## Setting it up
 

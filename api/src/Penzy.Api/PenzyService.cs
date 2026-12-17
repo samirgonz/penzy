@@ -87,6 +87,13 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         return (await store.GetLevelsAsync(user.Id)).Select(ToResponse).ToList();
     }
 
+    /// <summary>
+    /// Any level can be updated, in any order, so someone who already has the $1,000
+    /// and no debt clears levels 1 and 2 on day one. A level is done as soon as its money
+    /// target is met, and pays its completion points the first time. If the target stops
+    /// being met, the level reopens and those points come off; completing it again pays
+    /// nothing more. The streak doesn't gate levels; it only drives the daily multiplier.
+    /// </summary>
     public async Task<LevelResponse> UpdateLevelAsync(Caller caller, int levelNumber, UpdateLevelRequest request)
     {
         if (levelNumber is < 1 or > 7) throw ApiException.BadRequest("level must be 1 to 7.");
@@ -94,40 +101,59 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
 
         var user = await GetOrCreateUserAsync(caller);
         var today = UserClock.Today(Now, user.TimeZone);
-        var levels = await store.GetLevelsAsync(user.Id);
-        var level = levels.Single(l => l.Level == levelNumber);
+        var levels = (await store.GetLevelsAsync(user.Id)).ToList();
+        var index = levels.FindIndex(l => l.Level == levelNumber);
+        var before = levels[index];
 
-        if (level.Status == LevelStatus.Locked) throw ApiException.Conflict("level_locked", "This level is still locked.");
-        if (level.Status == LevelStatus.Done) throw ApiException.Conflict("level_done", "This level is already done.");
+        var target = request.TargetCents ?? before.TargetCents;
+        var progress = request.ProgressCents ?? before.ProgressCents;
+        var amountsChanged = request.TargetCents is not null || request.ProgressCents is not null;
+        var moneyDone = request.MoneyDone
+                        ?? (amountsChanged && target is not null && progress is not null ? progress >= target : before.MoneyDone);
 
-        level = level with
+        var level = before with { TargetCents = target, ProgressCents = progress, MoneyDone = moneyDone };
+        var wasDone = before.Status == LevelStatus.Done;
+
+        if (moneyDone && !wasDone)
         {
-            TargetCents = request.TargetCents ?? level.TargetCents,
-            ProgressCents = request.ProgressCents ?? level.ProgressCents,
-            MoneyDone = request.MoneyDone ?? level.MoneyDone,
-        };
-
-        if (level.MoneyDone)
-        {
-            var (streak, _) = await LoadStreakAsync(user.Id, today);
-            if (streak.Days >= PointRules.StreakToCompleteLevel)
+            level = level with { Status = LevelStatus.Done, CompletedAt = NowUtc };
+            if (level.Payout == Payout.None)
             {
-                level = level with { Status = LevelStatus.Done, CompletedAt = NowUtc };
-                var next = levels.SingleOrDefault(l => l.Level == levelNumber + 1);
-                if (next is not null)
-                    await store.SaveLevelAsync(user.Id, next with { Status = LevelStatus.Active, StartedOn = today });
-
+                level = level with { Payout = Payout.Paid };
                 await store.TryAddPointEventAsync(new PointEvent(
                     0, user.Id, today, Kinds.LevelComplete, level.CompletionPoints, 1.00m, level.CompletionPoints, null, NowUtc));
             }
         }
+        else if (!moneyDone && wasDone)
+        {
+            level = level with { Status = LevelStatus.Upcoming, CompletedAt = null };
+            if (level.Payout == Payout.Paid)
+            {
+                level = level with { Payout = Payout.ClawedBack };
+                await store.TryAddPointEventAsync(new PointEvent(
+                    0, user.Id, today, Kinds.LevelReopened, -level.CompletionPoints, 1.00m, -level.CompletionPoints, null, NowUtc));
+            }
+        }
 
-        await store.SaveLevelAsync(user.Id, level);
-        return ToResponse(level);
+        levels[index] = level;
+
+        // The lowest level that isn't done is active; the rest that aren't done are upcoming.
+        var activeLevel = levels.FirstOrDefault(l => l.Status != LevelStatus.Done)?.Level;
+        for (var i = 0; i < levels.Count; i++)
+        {
+            var l = levels[i];
+            var updated = l.Status == LevelStatus.Done ? l
+                : l.Level == activeLevel ? l with { Status = LevelStatus.Active, StartedOn = l.StartedOn ?? today }
+                : l with { Status = LevelStatus.Upcoming };
+            if (i == index || updated != l) await store.SaveLevelAsync(user.Id, updated);
+            levels[i] = updated;
+        }
+
+        return ToResponse(levels[index]);
     }
 
     private static LevelResponse ToResponse(UserLevel l) =>
-        new(l.Level, l.Name, l.Status, l.CompletionPoints, l.TargetCents, l.ProgressCents, l.MoneyDone, l.CompletedAt);
+        new(l.Level, l.Name, l.Status, l.CompletionPoints, l.TargetCents, l.ProgressCents, l.MoneyDone, l.CompletedAt, l.Payout);
 
     // ---- today --------------------------------------------------------------------------
 

@@ -11,8 +11,10 @@ info:
     - clean day (no unplanned purchase): 10
     - urge logged, then skipped after the 24-hour wait: 25 bonus
     - pay your goal first ("moved" or "nothing this time"): 50
-    - level complete: 500, doubling each level up to 32,000
+    - level complete: 500, doubling each level up to 32,000, paid once per level
     Streak multiplier on all daily points: 1.5x from 7 days in a row, 2x from 30 (maximum).
+    The streak doesn't gate levels. A level completes as soon as its money target is met
+    and reopens, losing its completion points, if the target stops being met.
     A missed day resets the streak; one free freeze per calendar month covers a single missed day.
 
     Privacy: dollar amounts (level progress, urge prices, transcripts) are only ever
@@ -105,11 +107,15 @@ paths:
   /roadmap/levels/{level}:
     put:
       tags: [roadmap]
-      summary: Update my progress on the active level
+      summary: Update my progress on a level
       description: |
-        Only the active level can be updated. When moneyDone is true and the
-        streak has reached 30 days, the level completes, the next one unlocks
-        and the completion points are awarded.
+        Any level can be updated, in any order. moneyDone defaults to
+        progressCents >= targetCents when either amount is sent and both are set.
+        While moneyDone is true the level is done; the first time it completes,
+        its completion points are awarded. If moneyDone becomes false on a done
+        level, it reopens and a level_reopened event takes the points back.
+        Completion points pay out once per level, so completing it again earns
+        nothing. The lowest level that isn't done is active.
       parameters:
         - { name: level, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 7 } }
       requestBody:
@@ -126,7 +132,6 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Level" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "409": { description: Level is locked or already done, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /today:
     get:
@@ -402,12 +407,16 @@ components:
       properties:
         level: { type: integer }
         name: { type: string }
-        status: { type: string, enum: [locked, active, done] }
+        status: { type: string, enum: [upcoming, active, done] }
         completionPoints: { type: integer }
         targetCents: { type: [integer, "null"], description: Private }
         progressCents: { type: [integer, "null"], description: Private }
         moneyDone: { type: boolean }
         completedAt: { type: [string, "null"], format: date-time }
+        payout:
+          type: string
+          enum: [none, paid, clawed]
+          description: none = never completed; paid = completion points held; clawed = taken back after a reopen and won't pay again
 
     Today:
       type: object

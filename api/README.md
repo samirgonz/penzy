@@ -38,8 +38,13 @@ The container app sets all of these (`infra/container-app-api.tf`).
   (and one per skipped urge), and a repeat returns the first award with
   `awarded: false`.
 - **Buying an urge** makes today not clean and takes back today's clean-day points.
-- **A level completes** when its money is marked done and the streak is at least 30
-  days; the next level becomes active and the completion points are awarded.
+- **A level completes** as soon as its money target is met (`moneyDone`, or progress
+  reaching the target), in any order, so several can complete at once. The lowest level
+  not done is active; the rest are upcoming. The first completion awards its points.
+- **A level reopens** when its target stops being met; a `level_reopened` event takes
+  its completion points back. Completion points pay out once per level, so completing
+  it again earns nothing (`payout` goes `none` → `paid` → `clawed`). Reopens stay out
+  of the circle feed. The streak never gates a level.
 - **`/urges/parse`** is plain rules, no AI: numbers, `$`, `k`, `grand` and spoken
   numbers ("two thousand dollars"). The app shows the result for the user to fix.
 - **Privacy:** money fields never appear in circle responses. Someone who doesn't share

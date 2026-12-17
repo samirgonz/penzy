@@ -19,7 +19,8 @@ public sealed record UserLevel(
     long? ProgressCents,
     bool MoneyDone,
     DateOnly? StartedOn,
-    DateTime? CompletedAt);
+    DateTime? CompletedAt,
+    string Payout);
 
 public sealed record Urge(
     Guid Id,
@@ -59,13 +60,31 @@ public static class Kinds
     public const string UrgeSkipped = "urge_skipped";
     public const string GoalFirst = "goal_first";
     public const string LevelComplete = "level_complete";
+
+    /// <summary>A done level whose money target is no longer met: its completion points come off.</summary>
+    public const string LevelReopened = "level_reopened";
 }
 
+/// <summary>
+/// A level is done while its money target is met, whatever order that happens in. The
+/// lowest level that isn't done is active; the others not done are upcoming.
+/// </summary>
 public static class LevelStatus
 {
-    public const string Locked = "locked";
+    public const string Upcoming = "upcoming";
     public const string Active = "active";
     public const string Done = "done";
+}
+
+/// <summary>
+/// Where a level's completion points stand. They pay out once: after a clawback,
+/// completing the level again doesn't pay them a second time.
+/// </summary>
+public static class Payout
+{
+    public const string None = "none";
+    public const string Paid = "paid";
+    public const string ClawedBack = "clawed";
 }
 
 public static class UrgeStatus

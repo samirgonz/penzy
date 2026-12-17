@@ -11,7 +11,7 @@ public sealed record SharingBody(bool? ShareUrges, bool? ShareGoalFirst, bool? S
 
 public sealed record LevelResponse(
     int Level, string Name, string Status, int CompletionPoints,
-    long? TargetCents, long? ProgressCents, bool MoneyDone, DateTime? CompletedAt);
+    long? TargetCents, long? ProgressCents, bool MoneyDone, DateTime? CompletedAt, string Payout);
 
 public sealed record UpdateLevelRequest(long? TargetCents, long? ProgressCents, bool? MoneyDone);
 

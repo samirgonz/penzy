@@ -39,8 +39,8 @@ public sealed class InMemoryStore : IPenzyStore
             var user = new User(Guid.NewGuid(), externalId, displayName, timeZone);
             _users.Add(user);
             _levels[user.Id] = Enumerable.Range(1, 7).Select(n => new UserLevel(
-                n, LevelNames[n - 1], n == 1 ? LevelStatus.Active : LevelStatus.Locked, CompletionPoints[n - 1],
-                null, null, false, n == 1 ? today : null, null)).ToList();
+                n, LevelNames[n - 1], n == 1 ? LevelStatus.Active : LevelStatus.Upcoming, CompletionPoints[n - 1],
+                null, null, false, n == 1 ? today : null, null, Payout.None)).ToList();
             _sharing[user.Id] = Sharing.Default;
             return Task.FromResult(user);
         }
@@ -230,6 +230,7 @@ public sealed class InMemoryStore : IPenzyStore
         {
             var feed = _events
                 .Where(e => _links.Contains((e.UserId, viewerId)))
+                .Where(e => e.Kind != Kinds.LevelReopened) // only the owner sees a level reopen
                 .Where(e =>
                 {
                     var s = _sharing.GetValueOrDefault(e.UserId) ?? Sharing.Default;
