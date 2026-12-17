@@ -5,7 +5,7 @@ module "sql_server" {
   version = "0.3.0"
 
   name                          = "sql-${local.name}-${random_string.suffix.result}"
-  location                      = module.resource_group.location
+  location                      = var.sql_location
   resource_group_name           = module.resource_group.name
   server_version                = "12.0"
   public_network_access_enabled = true # no VNet in the MVP; see README for the private-endpoint upgrade

@@ -6,7 +6,7 @@ resource "azapi_resource" "sqldb" {
   type      = "Microsoft.Sql/servers/databases@2023-08-01-preview"
   name      = "sqldb-${local.name}"
   parent_id = module.sql_server.resource_id
-  location  = module.resource_group.location
+  location  = var.sql_location # must match the server
   tags      = local.tags
 
   body = {

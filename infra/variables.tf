@@ -16,9 +16,19 @@ variable "environment" {
 }
 
 variable "location" {
-  description = "Region for everything except the Static Web App."
+  description = "Region for everything except the SQL server and the Static Web App."
   type        = string
   default     = "canadacentral"
+}
+
+variable "sql_location" {
+  description = <<-EOT
+    Region for the SQL server and database. canadaeast, because Azure restricts new
+    SQL servers in canadacentral for this subscription ("Provisioning is restricted in
+    this region"). The API reaches it across regions (about 10-15 ms more per query).
+  EOT
+  type        = string
+  default     = "canadaeast"
 }
 
 variable "swa_location" {

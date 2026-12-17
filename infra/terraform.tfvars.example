@@ -2,6 +2,7 @@
 project              = "penzy"
 environment          = "dev"
 location             = "canadacentral"
+sql_location         = "canadaeast"
 swa_location         = "westus2"
 sql_admin_group_name = "sg-penzy-sql-admins"
 sql_admin_object_id  = "00000000-0000-0000-0000-000000000000"
