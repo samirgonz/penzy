@@ -72,9 +72,14 @@ variable "auth_audience" {
 }
 
 variable "github_repository" {
-  description = "owner/name of the GitHub repository whose API workflow may push images to the registry."
+  description = <<-EOT
+    The repository whose API workflow may push images, as it appears in GitHub's OIDC
+    subject claim. GitHub now includes the owner and repository IDs
+    (owner@ownerId/repo@repoId); copy it from the "presented assertion subject" in a
+    failed sign-in if the repository moves.
+  EOT
   type        = string
-  default     = "samirgonz/penzy"
+  default     = "samirgonz@85024125/penzy@1499874620"
 }
 
 variable "budget_amount" {
