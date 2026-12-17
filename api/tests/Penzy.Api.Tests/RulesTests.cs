@@ -102,9 +102,11 @@ public class RulesTests
     [Fact]
     public void Day_bounds_are_local_midnights()
     {
-        var (start, end) = UserClock.DayBoundsUtc(new DateOnly(2026, 12, 17), "America/Vancouver");
-        Assert.Equal(new DateTime(2026, 12, 17, 8, 0, 0, DateTimeKind.Utc), start);
-        Assert.Equal(new DateTime(2026, 12, 18, 8, 0, 0, DateTimeKind.Utc), end);
+        // Regina is UTC-6 all year. Zones whose rules change (Vancouver) give different
+        // answers on machines with older or newer time zone data.
+        var (start, end) = UserClock.DayBoundsUtc(new DateOnly(2026, 12, 17), "America/Regina");
+        Assert.Equal(new DateTime(2026, 12, 17, 6, 0, 0, DateTimeKind.Utc), start);
+        Assert.Equal(new DateTime(2026, 12, 18, 6, 0, 0, DateTimeKind.Utc), end);
     }
 
     [Fact]
