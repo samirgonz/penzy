@@ -47,7 +47,9 @@ so no token is stored in GitHub.
 - **Roadmap:** the seven levels are stops on a winding road. The green covers every
   finished level, then the share saved of the current level's target on the way to its
   stop: $250 of $1,000 is a quarter of the way. Reaching the target finishes the level
-  and starts the next one.
+  and starts the next one. Checking **Complete** fills "Saved so far" with the target
+  and locks it (unchecking unlocks it and keeps the amount); with no target, it marks
+  the level done. Either way the level finishes when you save.
 - **Going back a level:** a finished level has "Go back to this level", which first
   shows how many points it costs and asks how much is left. See the points rules in the main README.
 - **Privacy:** money amounts appear only on the owner's screens (urges, roadmap).

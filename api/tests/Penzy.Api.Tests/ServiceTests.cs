@@ -264,6 +264,19 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task A_money_done_flag_left_from_the_old_rule_does_not_finish_the_level()
+    {
+        var id = (await _service.GetMeAsync(Ana)).Id;
+        var stale = (await _store.GetLevelsAsync(id))[0] with { MoneyDone = true };
+        await _store.SaveLevelAsync(id, stale);
+
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 25_000, null));
+
+        Assert.Equal((LevelStatus.Active, false, 25_000L), (level.Status, level.MoneyDone, level.ProgressCents!.Value));
+        Assert.DoesNotContain(_store.Events, e => e.Kind == Kinds.LevelComplete);
+    }
+
+    [Fact]
     public async Task A_zero_target_never_completes_the_level()
     {
         var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(0, 5_000, null));

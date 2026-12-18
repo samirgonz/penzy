@@ -106,10 +106,13 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         var target = request.TargetCents ?? before.TargetCents;
         var progress = request.ProgressCents ?? before.ProgressCents;
         var amountsChanged = request.TargetCents is not null || request.ProgressCents is not null;
-        // With a target, the saved amount decides; without one (or no amounts sent), the
-        // moneyDone flag stands until changed.
-        var moneyDone = request.MoneyDone
-                        ?? (amountsChanged && target is > 0 ? LevelRules.ReachedTarget(target, progress) : before.MoneyDone);
+        // A level that isn't done finishes when this request marks it done or the saved
+        // amount reaches the target; its stored money_done is ignored, since it may be left
+        // over from the old 30-day rule. A done level stays done until marked not done or,
+        // with a target, the saved amount falls below it.
+        var moneyDone = before.Status != LevelStatus.Done
+            ? request.MoneyDone == true || LevelRules.ReachedTarget(target, progress)
+            : request.MoneyDone ?? (amountsChanged && target is > 0 ? LevelRules.ReachedTarget(target, progress) : true);
 
         var (after, _) = await ApplyLevelAsync(user, levels,
             before with { TargetCents = target, ProgressCents = progress, MoneyDone = moneyDone });

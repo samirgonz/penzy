@@ -34,6 +34,11 @@ describe("RoadView", () => {
     expect(markup).toContain(`You are here · ${Math.floor(share * 100)}%`);
   });
 
+  it("ignores a money-done flag left on the current level", () => {
+    const stale = levels(0, 100_000, 25_000).map((l) => (l.level === 1 ? { ...l, moneyDone: true } : l));
+    expect(green(renderToStaticMarkup(<RoadView levels={stale} selected={1} onSelect={() => {}} />))).toBeCloseTo(0.25 * stopDistance(1), 3);
+  });
+
   it("starts from the last finished stop", () => {
     const markup = renderToStaticMarkup(<RoadView levels={levels(1, 200_000, 50_000)} selected={2} onSelect={() => {}} />);
     expect(green(markup)).toBeCloseTo(stopDistance(1) + 0.25 * (stopDistance(2) - stopDistance(1)), 3);
