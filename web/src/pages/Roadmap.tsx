@@ -8,7 +8,6 @@ import { RoadView } from "./RoadView";
 export function RoadmapPage() {
   const { api } = useApp();
   const roadmap = useLoad(() => api.roadmap(), [api]);
-  const points = useLoad(() => api.points(), [api]);
   const [chosen, setChosen] = useState<number | null>(null);
 
   if (!roadmap.data) return roadmap.error ? <ErrorCard error={roadmap.error} retry={roadmap.reload} /> : <Loading />;
@@ -46,7 +45,6 @@ export function RoadmapPage() {
             onSaved={() => {
               setChosen(null);
               roadmap.reload();
-              points.reload();
             }}
           />
         )}
@@ -57,7 +55,6 @@ export function RoadmapPage() {
             onDone={() => {
               setChosen(null);
               roadmap.reload();
-              points.reload();
             }}
           />
         )}
@@ -76,12 +73,16 @@ function GoBack({ level, onDone }: { level: Level; onDone: () => void }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const [left, setLeft] = useState("0");
+  const leftCents = parseDollars(left);
+  const leftTooMuch = leftCents != null && level.targetCents != null && level.targetCents > 0 && leftCents >= level.targetCents;
+  const leftValid = leftCents !== undefined && !leftTooMuch;
   const pointsLost = level.payout === "paid" ? level.completionPoints : 0;
 
   async function goBack() {
     setBusy(true);
     try {
-      const result = await api.reopenLevel(level.level);
+      const result = await api.reopenLevel(level.level, leftCents ?? 0);
       notify(result.pointsLost > 0 ? `Level ${level.level} reopened. −${result.pointsLost.toLocaleString()} points.` : `Level ${level.level} reopened.`);
       pointsChanged();
       onDone();
@@ -113,11 +114,17 @@ function GoBack({ level, onDone }: { level: Level; onDone: () => void }) {
             You'll lose <strong>{pointsLost.toLocaleString()} points</strong>, this level's points. Finishing it again won't earn them back.
           </li>
         )}
-        <li>Only level {level.level} reopens; the levels after it keep their own progress. Your saved amounts are kept.</li>
+        <li>Only level {level.level} reopens; the levels after it keep their own progress and amounts.</li>
         <li>Your circle won't see this in their feed, only your new level and points.</li>
       </ul>
+      <label className="field">
+        <span>How much is left in it now?</span>
+        <input value={left} onChange={(e) => setLeft(e.target.value)} inputMode="decimal" placeholder="$0" aria-invalid={!leftValid} />
+      </label>
+      {leftCents === undefined && <p className="field-error">Enter an amount like 400 or 250.50.</p>}
+      {leftTooMuch && <p className="field-error">That's the whole target ({formatCents(level.targetCents ?? 0)}), so the level would still be done.</p>}
       <div className="actions">
-        <button className="danger" disabled={busy} onClick={goBack}>
+        <button className="danger" disabled={busy || !leftValid} onClick={goBack}>
           {busy ? "Going back…" : pointsLost > 0 ? `Go back and lose ${pointsLost.toLocaleString()} points` : "Go back"}
         </button>
         <button className="secondary" disabled={busy} onClick={() => setAsking(false)}>
@@ -197,10 +204,12 @@ function LevelMoney({ level, onSaved }: { level: Level; onSaved: () => void }) {
       </form>
       {!valid && <p className="field-error">Enter amounts like 1000 or 250.50.</p>}
 
-      <label className="toggle">
-        <input type="checkbox" checked={level.moneyDone} disabled={saving} onChange={(e) => save({ moneyDone: e.target.checked })} />
-        <span>The money for this level is done</span>
-      </label>
+      <div className="finish-level">
+        <p className="muted small">No fixed amount for this level, or it's done another way?</p>
+        <button className="secondary" disabled={saving} onClick={() => save({ moneyDone: true })}>
+          Mark this level done
+        </button>
+      </div>
     </div>
   );
 }

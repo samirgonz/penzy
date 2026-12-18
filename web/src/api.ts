@@ -81,7 +81,8 @@ export function createApi({ baseUrl, getToken, onWaking, sleep = (ms) => new Pro
     roadmap: () => request<Level[]>("GET", "/roadmap"),
     updateLevel: (level: number, changes: { targetCents?: number; progressCents?: number; moneyDone?: boolean }) =>
       request<Level>("PUT", `/roadmap/levels/${level}`, changes),
-    reopenLevel: (level: number) => request<Reopened>("POST", `/roadmap/levels/${level}/reopen`),
+    reopenLevel: (level: number, progressCents = 0) =>
+      request<Reopened>("POST", `/roadmap/levels/${level}/reopen`, { progressCents }),
 
     today: () => request<Today>("GET", "/today"),
     checkIn: () => request<Award>("POST", "/today/checkin"),

@@ -110,8 +110,9 @@ paths:
       tags: [roadmap]
       summary: Update my progress on a level
       description: |
-        Any level can be updated, in any order. moneyDone defaults to
-        progressCents >= targetCents when either amount is sent and both are set.
+        Any level can be updated, in any order. When either amount is sent and the
+        target is positive, moneyDone follows progressCents >= targetCents; without
+        a target (levels with no fixed amount) moneyDone is set directly.
         While moneyDone is true the level is done; the first time it completes,
         its completion points are awarded. If moneyDone becomes false on a done
         level, it reopens and a level_reopened event takes the points back.
@@ -144,8 +145,18 @@ paths:
         reopens (levels after it keep their own status), and if it still holds its
         completion points they are taken back as a level_reopened point event, which
         never appears in the circle feed. Completing it again earns nothing more.
+        progressCents is what's still saved for the reopened level (0 if omitted);
+        it must be below the level's target.
       parameters:
         - { name: level, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 7 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                progressCents: { type: integer, minimum: 0 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Reopened" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }

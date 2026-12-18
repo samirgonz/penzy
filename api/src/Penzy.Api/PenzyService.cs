@@ -106,8 +106,10 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         var target = request.TargetCents ?? before.TargetCents;
         var progress = request.ProgressCents ?? before.ProgressCents;
         var amountsChanged = request.TargetCents is not null || request.ProgressCents is not null;
+        // With a target, the saved amount decides; without one (or no amounts sent), the
+        // moneyDone flag stands until changed.
         var moneyDone = request.MoneyDone
-                        ?? (amountsChanged && target is not null && progress is not null ? progress >= target : before.MoneyDone);
+                        ?? (amountsChanged && target is > 0 ? LevelRules.ReachedTarget(target, progress) : before.MoneyDone);
 
         var (after, _) = await ApplyLevelAsync(user, levels,
             before with { TargetCents = target, ProgressCents = progress, MoneyDone = moneyDone });
@@ -118,18 +120,23 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
     /// Go back to a finished level (e.g. the emergency fund was spent on an emergency):
     /// the same as marking its money not done. Only that level reopens; its completion
     /// points come off if it still holds them. Levels after it keep their own status.
+    /// request.ProgressCents is what's still saved for it (0 when omitted), below its target.
     /// </summary>
-    public async Task<ReopenedResponse> ReopenLevelAsync(Caller caller, int levelNumber)
+    public async Task<ReopenedResponse> ReopenLevelAsync(Caller caller, int levelNumber, ReopenRequest? request)
     {
         if (levelNumber is < 1 or > 7) throw ApiException.BadRequest("level must be 1 to 7.");
+        var left = request?.ProgressCents ?? 0;
+        if (left < 0) throw ApiException.BadRequest("Amounts can't be negative.");
 
         var user = await GetOrCreateUserAsync(caller);
         var levels = await store.GetLevelsAsync(user.Id);
         var level = levels.Single(l => l.Level == levelNumber);
         if (level.Status != LevelStatus.Done)
             throw ApiException.Conflict("level_not_done", "Only a finished level can be reopened.");
+        if (LevelRules.ReachedTarget(level.TargetCents, left))
+            throw ApiException.BadRequest("What's left must be less than the target, or the level would be finished again.");
 
-        var (after, pointEvent) = await ApplyLevelAsync(user, levels, level with { MoneyDone = false });
+        var (after, pointEvent) = await ApplyLevelAsync(user, levels, level with { MoneyDone = false, ProgressCents = left });
         var pointsLost = pointEvent is { Kind: Kinds.LevelReopened } ? -pointEvent.Points : 0;
         return new ReopenedResponse(after.Select(ToResponse).ToList(), pointsLost, await store.SumPointsAsync(user.Id));
     }

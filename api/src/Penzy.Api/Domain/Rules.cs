@@ -16,6 +16,13 @@ public static class PointRules
         (int)Math.Round(basePoints * multiplier, MidpointRounding.AwayFromZero);
 }
 
+public static class LevelRules
+{
+    /// <summary>A level's money is done once the saved amount reaches a (positive) target.</summary>
+    public static bool ReachedTarget(long? targetCents, long? progressCents) =>
+        targetCents is > 0 && progressCents is { } p && p >= targetCents;
+}
+
 /// <param name="Days">Days in a row with a check-in.</param>
 /// <param name="FreezesToUse">
 /// Missed days the monthly freeze covers but that aren't recorded yet; the next

@@ -474,6 +474,9 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .level-detail.active { border-color: var(--accent); }
 .level-kicker { margin: 0 0 0.2rem; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--brand); }
 .level-detail.upcoming .level-kicker { color: var(--muted); }
+.finish-level { margin-top: 0.9rem; }
+.finish-level p { margin: 0 0 0.5rem; }
+.go-back .field { margin-bottom: 0.8rem; }
 .go-back { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--line); }
 .go-back p { margin: 0 0 0.6rem; }
 .go-back.confirm ul { margin: 0 0 0.9rem; padding-left: 1.2rem; display: grid; gap: 0.35rem; }

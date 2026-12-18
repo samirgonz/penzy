@@ -106,7 +106,8 @@ its completion points only once, so completing it again after that earns nothing
 which stops anyone moving money in and out to farm points.
 
 Going back (the "reopen" button) is for when a level's money gets used, such as the
-emergency fund after an emergency. Only that level reopens; the levels after it keep
+emergency fund after an emergency. You say how much is left in it (below the target).
+Only that level reopens; the levels after it keep
 their own status, since each is judged on its own target. Friends see the new level
 and points, but a reopen never appears in their feed.
 

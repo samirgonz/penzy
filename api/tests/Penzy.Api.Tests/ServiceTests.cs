@@ -264,6 +264,14 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task A_zero_target_never_completes_the_level()
+    {
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(0, 5_000, null));
+        Assert.Equal((LevelStatus.Active, false), (level.Status, level.MoneyDone));
+        Assert.Empty(_store.Events);
+    }
+
+    [Fact]
     public async Task Progress_below_the_target_keeps_the_level_active()
     {
         var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 40_000, null));
@@ -340,7 +348,7 @@ public class ServiceTests
         await _service.UpdateLevelAsync(Ana, 4, new UpdateLevelRequest(50_000, 10_000, null));
         var before = (await _service.GetPointsAsync(Ana)).Total;
 
-        var result = await _service.ReopenLevelAsync(Ana, 2);
+        var result = await _service.ReopenLevelAsync(Ana, 2, new ReopenRequest(40_000));
 
         Assert.Equal(1_000, result.PointsLost);
         Assert.Equal(before - 1_000, result.TotalPoints);
@@ -352,7 +360,7 @@ public class ServiceTests
         var two = result.Levels[1];
         Assert.False(two.MoneyDone);
         Assert.Null(two.CompletedAt);
-        Assert.Equal((100_000L, 100_000L), (two.TargetCents!.Value, two.ProgressCents!.Value));
+        Assert.Equal((100_000L, 40_000L), (two.TargetCents!.Value, two.ProgressCents!.Value)); // what's left
         Assert.Equal((50_000L, 10_000L), (result.Levels[3].TargetCents!.Value, result.Levels[3].ProgressCents!.Value)); // amounts kept
         Assert.NotNull(result.Levels[2].CompletedAt); // level 3 stands on its own target
         Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
@@ -370,9 +378,10 @@ public class ServiceTests
     {
         await CompleteLevels(Ana, 1);
         var afterFirst = (await _service.GetPointsAsync(Ana)).Total;
-        await _service.ReopenLevelAsync(Ana, 1);
+        var reopened = await _service.ReopenLevelAsync(Ana, 1, null);
+        Assert.Equal(0L, reopened.Levels[0].ProgressCents); // nothing left by default
 
-        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, true));
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null));
 
         Assert.Equal((LevelStatus.Done, Payout.ClawedBack), (level.Status, level.Payout));
         Assert.Equal(afterFirst - 500, (await _service.GetPointsAsync(Ana)).Total);
@@ -383,10 +392,12 @@ public class ServiceTests
     public async Task Only_a_finished_level_can_be_reopened()
     {
         await CompleteLevels(Ana, 1);
-        Assert.Equal("level_not_done", (await Fails(() => _service.ReopenLevelAsync(Ana, 2))).Code); // active
-        Assert.Equal("level_not_done", (await Fails(() => _service.ReopenLevelAsync(Ana, 3))).Code); // upcoming
-        await Fails(() => _service.ReopenLevelAsync(Ana, 0));
-        await Fails(() => _service.ReopenLevelAsync(Ana, 8));
+        Assert.Equal("level_not_done", (await Fails(() => _service.ReopenLevelAsync(Ana, 2, null))).Code); // active
+        Assert.Equal("level_not_done", (await Fails(() => _service.ReopenLevelAsync(Ana, 3, null))).Code); // upcoming
+        await Fails(() => _service.ReopenLevelAsync(Ana, 0, null));
+        await Fails(() => _service.ReopenLevelAsync(Ana, 8, null));
+        await Fails(() => _service.ReopenLevelAsync(Ana, 1, new ReopenRequest(-1)));
+        await Fails(() => _service.ReopenLevelAsync(Ana, 1, new ReopenRequest(100_000))); // would be finished again
         Assert.DoesNotContain(_store.Events, e => e.Kind == Kinds.LevelReopened);
     }
 

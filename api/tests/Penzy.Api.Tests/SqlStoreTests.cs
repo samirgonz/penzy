@@ -67,7 +67,7 @@ public class SqlStoreTests
             await store.SaveLevelAsync(me.Id, levels[0] with { Status = LevelStatus.Done, MoneyDone = true, CompletedAt = DateTime.UtcNow, Payout = Payout.Paid });
             await store.SaveLevelAsync(me.Id, levels[1] with { Status = LevelStatus.Active, StartedOn = day });
             await store.TryAddPointEventAsync(new PointEvent(0, me.Id, day, Kinds.LevelComplete, 500, 1.00m, 500, null, DateTime.UtcNow));
-            var reopened = await service.ReopenLevelAsync(ana, 1);
+            var reopened = await service.ReopenLevelAsync(ana, 1, null);
             Assert.Equal((500, 0), (reopened.PointsLost, reopened.TotalPoints));
             Assert.Equal([LevelStatus.Active, LevelStatus.Upcoming], (await service.GetRoadmapAsync(ana)).Take(2).Select(l => l.Status));
 

@@ -139,6 +139,10 @@ public class HttpTests : IClassFixture<HttpTests.Api>
         var response = await client.PostAsync("/roadmap/levels/1/reopen", null);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("level_not_done", (await Json(response)).GetProperty("code").GetString());
+
+        // With a body saying what's left: same rule, and the body binds.
+        var withBody = await client.PostAsJsonAsync("/roadmap/levels/1/reopen", new { progressCents = 40_000 });
+        Assert.Equal(HttpStatusCode.Conflict, withBody.StatusCode);
     }
 
     [Fact]

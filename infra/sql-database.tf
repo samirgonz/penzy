@@ -11,7 +11,7 @@ resource "azapi_resource" "sqldb" {
 
   body = {
     sku = {
-      name     = "GP_S_Gen5_2"
+      name     = "GP_S_Gen5" # Azure stores the size in capacity; "GP_S_Gen5_2" shows as a change on every plan
       tier     = "GeneralPurpose"
       family   = "Gen5"
       capacity = 2
