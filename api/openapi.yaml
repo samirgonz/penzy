@@ -109,7 +109,8 @@ paths:
       tags: [roadmap]
       summary: Update my progress on the active level
       description: |
-        Only the active level can be updated. The level completes as soon as
+        Only the active level can be updated. Level 1's target is 100000 ($1,000)
+        until one is set; the others start with none. The level completes as soon as
         progressCents reaches a positive targetCents, or when moneyDone is true
         (for levels without a fixed amount): the next one unlocks and the
         completion points are awarded. No streak is needed.

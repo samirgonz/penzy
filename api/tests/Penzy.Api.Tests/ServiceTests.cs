@@ -278,6 +278,20 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task Level_1_has_a_1000_dollar_target_until_one_is_set()
+    {
+        var roadmap = await _service.GetRoadmapAsync(Ana);
+        Assert.Equal(100_000L, roadmap[0].TargetCents);
+        Assert.Null(roadmap[1].TargetCents);
+
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 25_000, null));
+        Assert.Equal((LevelStatus.Active, 100_000L, 25_000L), (level.Status, level.TargetCents!.Value, level.ProgressCents!.Value));
+
+        level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null));
+        Assert.Equal(LevelStatus.Done, level.Status);
+    }
+
+    [Fact]
     public async Task Reaching_the_target_completes_the_level_without_a_streak()
     {
         await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 25_000, null));

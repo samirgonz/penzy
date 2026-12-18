@@ -97,7 +97,8 @@ for the soft-delete period (7 days here).
 
 Daily points multiply by 1.5 from a 7-day streak and by 2 from a 30-day streak (the
 maximum). A missed day resets the streak, except for one free freeze a month. A
-level completes as soon as the amount saved reaches its target (or it's marked done,
+level completes as soon as the amount saved reaches its target ($1,000 for level 1
+unless you set another) (or it's marked done,
 for a level without a fixed amount), and the next level starts. No streak is needed.
 
 Going back is for when a level's money gets used, such as the emergency fund after an
