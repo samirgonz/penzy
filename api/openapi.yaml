@@ -109,9 +109,10 @@ paths:
       tags: [roadmap]
       summary: Update my progress on the active level
       description: |
-        Only the active level can be updated. When moneyDone is true and the
-        streak has reached 30 days, the level completes, the next one unlocks
-        and the completion points are awarded.
+        Only the active level can be updated. The level completes as soon as
+        progressCents reaches a positive targetCents, or when moneyDone is true
+        (for levels without a fixed amount): the next one unlocks and the
+        completion points are awarded. No streak is needed.
       parameters:
         - { name: level, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 7 } }
       requestBody:
@@ -140,8 +141,18 @@ paths:
         level after it is locked again (their target and progress are kept), and the
         completion points of each level that is no longer finished are taken back as a
         level_reopened point event, which never appears in the circle feed.
+        progressCents is what's still saved for the reopened level (0 if omitted);
+        it must be below the level's target.
       parameters:
         - { name: level, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 7 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                progressCents: { type: integer, minimum: 0 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Reopened" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }

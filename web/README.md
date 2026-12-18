@@ -46,7 +46,8 @@ so no token is stored in GitHub.
   device's, so "today" matches their day. It can be changed in Settings.
 - **Roadmap:** the seven levels are stops on a winding road. The green covers every
   finished level, then the share saved of the current level's target on the way to its
-  stop (all of it once the money is marked done).
+  stop: $250 of $1,000 is a quarter of the way. Reaching the target finishes the level
+  and starts the next one.
 - **Going back a level:** a finished level has "Go back to this level", which first
-  shows how many points it costs. See the points rules in the main README.
+  shows how many points it costs and asks how much is left. See the points rules in the main README.
 - **Privacy:** money amounts appear only on the owner's screens (urges, roadmap).

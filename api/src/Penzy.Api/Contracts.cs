@@ -15,6 +15,9 @@ public sealed record LevelResponse(
 
 public sealed record UpdateLevelRequest(long? TargetCents, long? ProgressCents, bool? MoneyDone);
 
+/// <param name="ProgressCents">What's still saved for the level, below its target; 0 when omitted.</param>
+public sealed record ReopenRequest(long? ProgressCents);
+
 public sealed record ReopenedResponse(IReadOnlyList<LevelResponse> Levels, int PointsLost, int TotalPoints);
 
 public sealed record TodayResponse(DateOnly Day, bool CheckedIn, bool? CleanDay, string? GoalFirst, int WaitingUrges, int PointsToday);

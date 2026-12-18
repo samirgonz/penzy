@@ -14,9 +14,13 @@ public static class PointRules
 
     public static int Apply(int basePoints, decimal multiplier) =>
         (int)Math.Round(basePoints * multiplier, MidpointRounding.AwayFromZero);
+}
 
-    /// <summary>A level completes when its money is done and the streak has reached 30 days.</summary>
-    public const int StreakToCompleteLevel = 30;
+public static class LevelRules
+{
+    /// <summary>A level's money is done once the saved amount reaches a (positive) target.</summary>
+    public static bool ReachedTarget(long? targetCents, long? progressCents) =>
+        targetCents is > 0 && progressCents is { } p && p >= targetCents;
 }
 
 /// <param name="Days">Days in a row with a check-in.</param>

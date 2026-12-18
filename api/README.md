@@ -38,10 +38,12 @@ The container app sets all of these (`infra/container-app-api.tf`).
   (and one per skipped urge), and a repeat returns the first award with
   `awarded: false`.
 - **Buying an urge** makes today not clean and takes back today's clean-day points.
-- **A level completes** when its money is marked done and the streak is at least 30
-  days; the next level becomes active and the completion points are awarded.
+- **A level completes** as soon as `progressCents` reaches a positive `targetCents`,
+  or when `moneyDone` is set (levels without a fixed amount). No streak is needed; the
+  next level becomes active and the completion points are awarded.
 - **Going back** (`POST /roadmap/levels/{level}/reopen`) works only on a finished
-  level. It becomes active again with money not done, every level after it is locked
+  level. It becomes active again with money not done and its progress set to what's
+  left (the optional `progressCents`, 0 by default, below the target), every level after it is locked
   again (target and progress kept), and one negative `level_reopened` point event takes
   back the completion points of every level that is no longer finished. The levels and
   the points change in one transaction. Finishing a level again awards its points

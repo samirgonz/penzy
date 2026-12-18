@@ -5,12 +5,9 @@ import { centsToInput, formatCents, parseDollars } from "../format";
 import type { Level } from "../types";
 import { RoadView } from "./RoadView";
 
-const STREAK_TO_COMPLETE = 30;
-
 export function RoadmapPage() {
   const { api } = useApp();
   const roadmap = useLoad(() => api.roadmap(), [api]);
-  const points = useLoad(() => api.points(), [api]);
   const [chosen, setChosen] = useState<number | null>(null);
 
   if (!roadmap.data) return roadmap.error ? <ErrorCard error={roadmap.error} retry={roadmap.reload} /> : <Loading />;
@@ -23,7 +20,7 @@ export function RoadmapPage() {
     <>
       <h1 className="page-title">Roadmap</h1>
       <p className="muted intro">
-        Seven levels, one at a time. A level is done when its money is done and your streak reaches {STREAK_TO_COMPLETE} days.
+        Seven levels, one at a time. A level is done as soon as you've saved its target, and the next one starts.
         Amounts here are private: friends only see your level.
       </p>
 
@@ -43,11 +40,9 @@ export function RoadmapPage() {
           <ActiveLevel
             key={selected.level}
             level={selected}
-            streakDays={points.data?.streakDays ?? null}
             onSaved={() => {
               setChosen(null);
               roadmap.reload();
-              points.reload();
             }}
           />
         )}
@@ -60,7 +55,6 @@ export function RoadmapPage() {
             onDone={() => {
               setChosen(null);
               roadmap.reload();
-              points.reload();
             }}
           />
         )}
@@ -77,6 +71,10 @@ function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDo
   const { api, notify, pointsChanged } = useApp();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [left, setLeft] = useState("0");
+  const leftCents = parseDollars(left);
+  const leftTooMuch = leftCents != null && level.targetCents != null && level.targetCents > 0 && leftCents >= level.targetCents;
+  const leftValid = leftCents !== undefined && !leftTooMuch;
 
   const undone = levels.filter((l) => l.level >= level.level && l.status === "done");
   const pointsLost = undone.reduce((sum, l) => sum + l.completionPoints, 0);
@@ -86,7 +84,7 @@ function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDo
   async function goBack() {
     setBusy(true);
     try {
-      const result = await api.reopenLevel(level.level);
+      const result = await api.reopenLevel(level.level, leftCents ?? 0);
       notify(`Back to level ${level.level}. −${result.pointsLost.toLocaleString()} points.`);
       pointsChanged();
       onDone();
@@ -119,8 +117,14 @@ function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDo
         <li>Level {level.level} becomes your current level{levels.some((l) => l.level > level.level && l.status !== "locked") ? " and the levels after it lock again" : ""}. Your saved amounts are kept.</li>
         <li>Your circle won't see this in their feed, only your new level and points.</li>
       </ul>
+      <label className="field">
+        <span>How much is left in it now?</span>
+        <input value={left} onChange={(e) => setLeft(e.target.value)} inputMode="decimal" placeholder="$0" aria-invalid={!leftValid} />
+      </label>
+      {leftCents === undefined && <p className="field-error">Enter an amount like 400 or 250.50.</p>}
+      {leftTooMuch && <p className="field-error">That's the whole target ({formatCents(level.targetCents ?? 0)}), so the level would still be done.</p>}
       <div className="actions">
-        <button className="danger" disabled={busy} onClick={goBack}>
+        <button className="danger" disabled={busy || !leftValid} onClick={goBack}>
           {busy ? "Going back…" : `Go back and lose ${pointsLost.toLocaleString()} points`}
         </button>
         <button className="secondary" disabled={busy} onClick={() => setAsking(false)}>
@@ -131,7 +135,7 @@ function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDo
   );
 }
 
-function ActiveLevel({ level, streakDays, onSaved }: { level: Level; streakDays: number | null; onSaved: () => void }) {
+function ActiveLevel({ level, onSaved }: { level: Level; onSaved: () => void }) {
   const { api, notify, pointsChanged } = useApp();
   const [target, setTarget] = useState(centsToInput(level.targetCents));
   const [progress, setProgress] = useState(centsToInput(level.progressCents));
@@ -195,15 +199,12 @@ function ActiveLevel({ level, streakDays, onSaved }: { level: Level; streakDays:
       </form>
       {!valid && <p className="field-error">Enter amounts like 1000 or 250.50.</p>}
 
-      <label className="toggle">
-        <input type="checkbox" checked={level.moneyDone} disabled={saving} onChange={(e) => save({ moneyDone: e.target.checked })} />
-        <span>The money for this level is done</span>
-      </label>
-      {level.moneyDone && streakDays !== null && streakDays < STREAK_TO_COMPLETE && (
-        <p className="note">
-          Money done. Keep checking in: the level completes at a {STREAK_TO_COMPLETE}-day streak ({STREAK_TO_COMPLETE - streakDays} to go).
-        </p>
-      )}
+      <div className="finish-level">
+        <p className="muted small">No fixed amount for this level, or it's done another way?</p>
+        <button className="secondary" disabled={saving} onClick={() => save({ moneyDone: true })}>
+          Mark this level done
+        </button>
+      </div>
     </div>
   );
 }

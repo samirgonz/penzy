@@ -20,7 +20,7 @@ public static class Endpoints
         app.MapPut("/roadmap/levels/{level:int}",
             (PenzyService s, ClaimsPrincipal u, int level, UpdateLevelRequest body) => s.UpdateLevelAsync(Caller(u), level, body));
         app.MapPost("/roadmap/levels/{level:int}/reopen",
-            (PenzyService s, ClaimsPrincipal u, int level) => s.ReopenLevelAsync(Caller(u), level));
+            (PenzyService s, ClaimsPrincipal u, int level, ReopenRequest? body) => s.ReopenLevelAsync(Caller(u), level, body));
 
         app.MapGet("/today", (PenzyService s, ClaimsPrincipal u) => s.GetTodayAsync(Caller(u)));
         app.MapPost("/today/checkin", (PenzyService s, ClaimsPrincipal u) => s.CheckInAsync(Caller(u)));

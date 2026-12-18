@@ -107,19 +107,17 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
             MoneyDone = request.MoneyDone ?? level.MoneyDone,
         };
 
-        if (level.MoneyDone)
+        // Done as soon as the saved amount reaches the target, or when marked done (for
+        // levels without a fixed amount). No streak needed.
+        if (level.MoneyDone || LevelRules.ReachedTarget(level.TargetCents, level.ProgressCents))
         {
-            var (streak, _) = await LoadStreakAsync(user.Id, today);
-            if (streak.Days >= PointRules.StreakToCompleteLevel)
-            {
-                level = level with { Status = LevelStatus.Done, CompletedAt = NowUtc };
-                var next = levels.SingleOrDefault(l => l.Level == levelNumber + 1);
-                if (next is not null)
-                    await store.SaveLevelAsync(user.Id, next with { Status = LevelStatus.Active, StartedOn = today });
+            level = level with { Status = LevelStatus.Done, MoneyDone = true, CompletedAt = NowUtc };
+            var next = levels.SingleOrDefault(l => l.Level == levelNumber + 1);
+            if (next is not null)
+                await store.SaveLevelAsync(user.Id, next with { Status = LevelStatus.Active, StartedOn = today });
 
-                await store.TryAddPointEventAsync(new PointEvent(
-                    0, user.Id, today, Kinds.LevelComplete, level.CompletionPoints, 1.00m, level.CompletionPoints, null, NowUtc));
-            }
+            await store.TryAddPointEventAsync(new PointEvent(
+                0, user.Id, today, Kinds.LevelComplete, level.CompletionPoints, 1.00m, level.CompletionPoints, null, NowUtc));
         }
 
         await store.SaveLevelAsync(user.Id, level);
@@ -131,9 +129,11 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
     /// The level is active again, every level after it is locked again (amounts kept),
     /// and the completion points of each level that is no longer finished are taken back.
     /// </summary>
-    public async Task<ReopenedResponse> ReopenLevelAsync(Caller caller, int levelNumber)
+    public async Task<ReopenedResponse> ReopenLevelAsync(Caller caller, int levelNumber, ReopenRequest? request)
     {
         if (levelNumber is < 1 or > 7) throw ApiException.BadRequest("level must be 1 to 7.");
+        var left = request?.ProgressCents ?? 0;
+        if (left < 0) throw ApiException.BadRequest("Amounts can't be negative.");
 
         var user = await GetOrCreateUserAsync(caller);
         var today = UserClock.Today(Now, user.TimeZone);
@@ -141,11 +141,13 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         var level = levels.Single(l => l.Level == levelNumber);
         if (level.Status != LevelStatus.Done)
             throw ApiException.Conflict("level_not_done", "Only a finished level can be reopened.");
+        if (LevelRules.ReachedTarget(level.TargetCents, left))
+            throw ApiException.BadRequest("What's left must be less than the target, or the level would be finished again.");
 
         var pointsLost = levels.Where(l => l.Level >= levelNumber && l.Status == LevelStatus.Done).Sum(l => l.CompletionPoints);
         var changed = new List<UserLevel>
         {
-            level with { Status = LevelStatus.Active, MoneyDone = false, CompletedAt = null, StartedOn = today },
+            level with { Status = LevelStatus.Active, MoneyDone = false, ProgressCents = left, CompletedAt = null, StartedOn = today },
         };
         changed.AddRange(levels
             .Where(l => l.Level > levelNumber && l.Status != LevelStatus.Locked)

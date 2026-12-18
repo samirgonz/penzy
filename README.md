@@ -97,11 +97,12 @@ for the soft-delete period (7 days here).
 
 Daily points multiply by 1.5 from a 7-day streak and by 2 from a 30-day streak (the
 maximum). A missed day resets the streak, except for one free freeze a month. A
-level completes when its money target is done and the streak has reached 30 days.
+level completes as soon as the amount saved reaches its target (or it's marked done,
+for a level without a fixed amount), and the next level starts. No streak is needed.
 
 Going back is for when a level's money gets used, such as the emergency fund after an
-emergency. The level becomes current again and the levels after it lock again (their
-amounts are kept). The points come back by finishing the levels again. Friends see the
+emergency. You say how much is left in it (below the target), the level becomes
+current again and the levels after it lock again (their amounts are kept). The points come back by finishing the levels again. Friends see the
 new level and points, but going back never appears in their feed.
 
 ## Setting it up
