@@ -100,16 +100,19 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         if (level.Status == LevelStatus.Locked) throw ApiException.Conflict("level_locked", "This level is still locked.");
         if (level.Status == LevelStatus.Done) throw ApiException.Conflict("level_done", "This level is already done.");
 
+        // An active level's stored money_done is ignored: it may be left over from the old
+        // rule (money done, then wait for a 30-day streak). Only this request marking it
+        // done, or the saved amount reaching the target, finishes the level.
         level = level with
         {
             TargetCents = request.TargetCents ?? level.TargetCents,
             ProgressCents = request.ProgressCents ?? level.ProgressCents,
-            MoneyDone = request.MoneyDone ?? level.MoneyDone,
+            MoneyDone = false,
         };
 
         // Done as soon as the saved amount reaches the target, or when marked done (for
         // levels without a fixed amount). No streak needed.
-        if (level.MoneyDone || LevelRules.ReachedTarget(level.TargetCents, level.ProgressCents))
+        if (request.MoneyDone == true || LevelRules.ReachedTarget(level.TargetCents, level.ProgressCents))
         {
             level = level with { Status = LevelStatus.Done, MoneyDone = true, CompletedAt = NowUtc };
             var next = levels.SingleOrDefault(l => l.Level == levelNumber + 1);

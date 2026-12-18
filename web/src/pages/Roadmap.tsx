@@ -139,18 +139,36 @@ function ActiveLevel({ level, onSaved }: { level: Level; onSaved: () => void }) 
   const { api, notify, pointsChanged } = useApp();
   const [target, setTarget] = useState(centsToInput(level.targetCents));
   const [progress, setProgress] = useState(centsToInput(level.progressCents));
+  // "Complete" fills Saved so far with the target and locks it; unchecking unlocks it
+  // and keeps the amount. Saving at the target finishes the level.
+  const [complete, setComplete] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const targetCents = parseDollars(target);
-  const progressCents = parseDollars(progress);
+  const progressCents = complete ? targetCents : parseDollars(progress);
+  const hasTarget = targetCents != null && targetCents > 0;
   const valid = targetCents !== undefined && progressCents !== undefined;
   const percent =
     level.targetCents && level.targetCents > 0 ? Math.min(100, Math.round(((level.progressCents ?? 0) / level.targetCents) * 100)) : 0;
+  const finishes = valid && (complete || (hasTarget && progressCents != null && progressCents >= targetCents!));
 
-  async function save(changes: { targetCents?: number; progressCents?: number; moneyDone?: boolean }) {
+  function toggleComplete(checked: boolean) {
+    setComplete(checked);
+    // Keep the target as the saved amount either way: locked while checked, editable after.
+    if (hasTarget) setProgress(target);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
     setSaving(true);
     try {
-      const saved = await api.updateLevel(level.level, changes);
+      const saved = await api.updateLevel(level.level, {
+        ...(targetCents !== null ? { targetCents } : {}),
+        ...(progressCents != null ? { progressCents } : {}),
+        // With no target, Complete marks the level done.
+        ...(complete && !hasTarget ? { moneyDone: true } : {}),
+      });
       if (saved.status === "done") {
         notify(`Level ${level.level} done! +${saved.completionPoints.toLocaleString()} points`);
         pointsChanged();
@@ -165,15 +183,6 @@ function ActiveLevel({ level, onSaved }: { level: Level; onSaved: () => void }) 
     }
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!valid) return;
-    save({
-      ...(targetCents !== null ? { targetCents } : {}),
-      ...(progressCents !== null ? { progressCents } : {}),
-    });
-  }
-
   return (
     <div className="active-level">
       {level.targetCents !== null && (
@@ -184,27 +193,33 @@ function ActiveLevel({ level, onSaved }: { level: Level; onSaved: () => void }) 
           </span>
         </div>
       )}
-      <form className="fields" onSubmit={submit}>
-        <label className="field">
-          <span>Target</span>
-          <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder="$1,000" aria-invalid={targetCents === undefined} />
+      <form onSubmit={submit}>
+        <div className="fields">
+          <label className="field">
+            <span>Target</span>
+            <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder="$1,000" aria-invalid={targetCents === undefined} />
+          </label>
+          <label className="field">
+            <span>Saved so far</span>
+            <input
+              value={complete && hasTarget ? target : progress}
+              onChange={(e) => setProgress(e.target.value)}
+              readOnly={complete}
+              inputMode="decimal"
+              placeholder="$0"
+              aria-invalid={progressCents === undefined}
+            />
+          </label>
+        </div>
+        <label className="toggle">
+          <input type="checkbox" checked={complete} disabled={saving} onChange={(e) => toggleComplete(e.target.checked)} />
+          <span>Complete{hasTarget ? ": I've saved the whole target" : ": this level is done"}</span>
         </label>
-        <label className="field">
-          <span>Saved so far</span>
-          <input value={progress} onChange={(e) => setProgress(e.target.value)} inputMode="decimal" placeholder="$0" aria-invalid={progressCents === undefined} />
-        </label>
-        <button className="secondary" disabled={!valid || saving}>
-          Save
+        {!valid && <p className="field-error">Enter amounts like 1000 or 250.50.</p>}
+        <button className={finishes ? "" : "secondary"} disabled={!valid || saving}>
+          {saving ? "Saving…" : finishes ? "Save and finish this level" : "Save"}
         </button>
       </form>
-      {!valid && <p className="field-error">Enter amounts like 1000 or 250.50.</p>}
-
-      <div className="finish-level">
-        <p className="muted small">No fixed amount for this level, or it's done another way?</p>
-        <button className="secondary" disabled={saving} onClick={() => save({ moneyDone: true })}>
-          Mark this level done
-        </button>
-      </div>
     </div>
   );
 }

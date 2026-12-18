@@ -87,9 +87,12 @@ export function progressDistance(levels: number, doneCount: number, fraction: nu
   return from + f * (to - from);
 }
 
-/** Share of the current level's money saved: 1 once marked done, 0 with no target yet. */
-export function levelFraction(level: { targetCents: number | null; progressCents: number | null; moneyDone: boolean }): number {
-  if (level.moneyDone) return 1;
+/**
+ * Share of the current level's target saved, 0 with no target yet. The active level's
+ * moneyDone is ignored: it can be left over from an older rule, and marking a level done
+ * now finishes it.
+ */
+export function levelFraction(level: { targetCents: number | null; progressCents: number | null }): number {
   if (!level.targetCents || level.targetCents <= 0) return 0;
   return Math.min(1, Math.max(0, (level.progressCents ?? 0) / level.targetCents));
 }

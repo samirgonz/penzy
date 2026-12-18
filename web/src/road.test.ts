@@ -45,10 +45,11 @@ describe("road", () => {
   });
 
   it("works out the share saved", () => {
-    expect(levelFraction({ targetCents: 100_000, progressCents: 13_000, moneyDone: false })).toBeCloseTo(0.13, 6);
-    expect(levelFraction({ targetCents: 100_000, progressCents: 250_000, moneyDone: false })).toBe(1);
-    expect(levelFraction({ targetCents: null, progressCents: 5_000, moneyDone: false })).toBe(0);
-    expect(levelFraction({ targetCents: 0, progressCents: 0, moneyDone: false })).toBe(0);
-    expect(levelFraction({ targetCents: null, progressCents: null, moneyDone: true })).toBe(1);
+    expect(levelFraction({ targetCents: 100_000, progressCents: 13_000 })).toBeCloseTo(0.13, 6);
+    expect(levelFraction({ targetCents: 100_000, progressCents: 250_000 })).toBe(1);
+    expect(levelFraction({ targetCents: null, progressCents: 5_000 })).toBe(0);
+    expect(levelFraction({ targetCents: 0, progressCents: 0 })).toBe(0);
+    const stale = { targetCents: 100_000, progressCents: 25_000, moneyDone: true }; // an old flag is ignored
+    expect(levelFraction(stale)).toBeCloseTo(0.25, 6);
   });
 });
