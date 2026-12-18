@@ -202,7 +202,7 @@ function LevelMoney({ level, onSaved }: { level: Level; onSaved: () => void }) {
         <div className="fields">
           <label className="field">
             <span>Target</span>
-            <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder="$1,000" aria-invalid={targetCents === undefined} />
+            <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder="Set an amount" aria-invalid={targetCents === undefined} />
           </label>
           <label className="field">
             <span>Saved so far</span>
@@ -221,6 +221,9 @@ function LevelMoney({ level, onSaved }: { level: Level; onSaved: () => void }) {
           <span>Complete{hasTarget ? ": I've saved the whole target" : ": this level is done"}</span>
         </label>
         {!valid && <p className="field-error">Enter amounts like 1000 or 250.50.</p>}
+        {valid && !hasTarget && !complete && progressCents != null && progressCents > 0 && (
+          <p className="note">Set a target too, so the road can show how far along you are.</p>
+        )}
         <button className={finishes ? "" : "secondary"} disabled={!valid || saving}>
           {saving ? "Saving…" : finishes ? "Save and finish this level" : "Save"}
         </button>

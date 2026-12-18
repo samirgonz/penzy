@@ -103,7 +103,7 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         var levels = await store.GetLevelsAsync(user.Id);
         var before = levels.Single(l => l.Level == levelNumber);
 
-        var target = request.TargetCents ?? before.TargetCents;
+        var target = request.TargetCents ?? before.TargetCents ?? LevelRules.DefaultTargetCents(levelNumber);
         var progress = request.ProgressCents ?? before.ProgressCents;
         var amountsChanged = request.TargetCents is not null || request.ProgressCents is not null;
         // A level that isn't done finishes when this request marks it done or the saved
@@ -136,7 +136,7 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         var level = levels.Single(l => l.Level == levelNumber);
         if (level.Status != LevelStatus.Done)
             throw ApiException.Conflict("level_not_done", "Only a finished level can be reopened.");
-        if (LevelRules.ReachedTarget(level.TargetCents, left))
+        if (LevelRules.ReachedTarget(level.TargetCents ?? LevelRules.DefaultTargetCents(level.Level), left))
             throw ApiException.BadRequest("What's left must be less than the target, or the level would be finished again.");
 
         var (after, pointEvent) = await ApplyLevelAsync(user, levels, level with { MoneyDone = false, ProgressCents = left });
@@ -192,7 +192,8 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
     }
 
     private static LevelResponse ToResponse(UserLevel l) =>
-        new(l.Level, l.Name, l.Status, l.CompletionPoints, l.TargetCents, l.ProgressCents, l.MoneyDone, l.CompletedAt, l.Payout);
+        new(l.Level, l.Name, l.Status, l.CompletionPoints, l.TargetCents ?? LevelRules.DefaultTargetCents(l.Level),
+            l.ProgressCents, l.MoneyDone, l.CompletedAt, l.Payout);
 
     // ---- today --------------------------------------------------------------------------
 

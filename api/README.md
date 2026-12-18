@@ -38,6 +38,8 @@ The container app sets all of these (`infra/container-app-api.tf`).
   (and one per skipped urge), and a repeat returns the first award with
   `awarded: false`.
 - **Buying an urge** makes today not clean and takes back today's clean-day points.
+- **Level 1's target** is $1,000 until the user sets one (`LevelRules.DefaultTargetCents`);
+  the other levels start with none.
 - **A level completes** as soon as its money target is met (`moneyDone`, or progress
   reaching the target), in any order, so several can complete at once. The lowest level
   not done is active; the rest are upcoming. The first completion awards its points.

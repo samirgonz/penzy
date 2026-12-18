@@ -21,6 +21,12 @@ public static class LevelRules
     /// <summary>A level's money is done once the saved amount reaches a (positive) target.</summary>
     public static bool ReachedTarget(long? targetCents, long? progressCents) =>
         targetCents is > 0 && progressCents is { } p && p >= targetCents;
+
+    /// <summary>
+    /// The target a level has until the user sets one: $1,000 for level 1, the starter
+    /// emergency fund. The others depend on the person (their debt, their expenses).
+    /// </summary>
+    public static long? DefaultTargetCents(int level) => level == 1 ? 100_000 : null;
 }
 
 /// <param name="Days">Days in a row with a check-in.</param>

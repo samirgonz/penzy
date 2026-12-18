@@ -110,7 +110,8 @@ paths:
       tags: [roadmap]
       summary: Update my progress on a level
       description: |
-        Any level can be updated, in any order. When either amount is sent and the
+        Any level can be updated, in any order. Level 1's target is 100000 ($1,000)
+        until one is set; the others start with none. When either amount is sent and the
         target is positive, moneyDone follows progressCents >= targetCents; without
         a target (levels with no fixed amount) moneyDone is set directly.
         While moneyDone is true the level is done; the first time it completes,

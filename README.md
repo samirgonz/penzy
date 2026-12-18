@@ -99,7 +99,8 @@ Daily points multiply by 1.5 from a 7-day streak and by 2 from a 30-day streak (
 maximum). A missed day resets the streak, except for one free freeze a month. The
 streak only drives this multiplier; it doesn't hold levels back.
 
-A level completes as soon as its money target is met, so someone who already has
+A level completes as soon as its money target is met ($1,000 for level 1 unless you
+set another), so someone who already has
 $1,000 saved and no debt clears levels 1 and 2 on day one. If a level's target later
 stops being met, the level reopens and its completion points come off. Each level pays
 its completion points only once, so completing it again after that earns nothing more,
