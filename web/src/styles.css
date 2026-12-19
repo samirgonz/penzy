@@ -464,7 +464,7 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .stop.active .stop-dot { fill: var(--accent); }
 .stop.active .stop-number { fill: #1f1503; }
 .stop.active .stop-sub { fill: var(--brand); font-weight: 700; }
-.stop.locked .stop-label { fill: var(--muted); font-weight: 600; }
+.stop.upcoming .stop-label { fill: var(--muted); font-weight: 600; }
 .stop.selected .stop-ring { stroke: var(--brand); stroke-width: 3; }
 .stop:focus-visible .stop-ring { stroke: var(--accent); stroke-width: 4; }
 .stop-pulse { fill: none; stroke: var(--accent); stroke-width: 2; animation: stop-pulse 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -473,7 +473,7 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 
 .level-detail.active { border-color: var(--accent); }
 .level-kicker { margin: 0 0 0.2rem; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--brand); }
-.level-detail.locked .level-kicker { color: var(--muted); }
+.level-detail.upcoming .level-kicker { color: var(--muted); }
 .active-level form > button { width: 100%; margin-top: 0.3rem; }
 .active-level input[readonly] { background: var(--brand-soft); }
 .go-back .field { margin-bottom: 0.8rem; }

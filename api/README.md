@@ -40,16 +40,20 @@ The container app sets all of these (`infra/container-app-api.tf`).
 - **Buying an urge** makes today not clean and takes back today's clean-day points.
 - **Level 1's target** is $1,000 until the user sets one (`LevelRules.DefaultTargetCents`);
   the other levels start with none.
-- **A level completes** as soon as `progressCents` reaches a positive `targetCents`,
-  or when `moneyDone` is set (levels without a fixed amount). No streak is needed; the
-  next level becomes active and the completion points are awarded.
-- **Going back** (`POST /roadmap/levels/{level}/reopen`) works only on a finished
-  level. It becomes active again with money not done and its progress set to what's
-  left (the optional `progressCents`, 0 by default, below the target), every level after it is locked
-  again (target and progress kept), and one negative `level_reopened` point event takes
-  back the completion points of every level that is no longer finished. The levels and
-  the points change in one transaction. Finishing a level again awards its points
-  again.
+- **A level completes** as soon as its money target is met (`moneyDone`, or progress
+  reaching the target), in any order, so several can complete at once. The lowest level
+  not done is active; the rest are upcoming. The first completion awards its points.
+- **A level reopens** when its target stops being met through `PUT` (moneyDone false
+  or progress below target). Only that level reopens; a `level_reopened` event takes
+  its completion points back, and they never pay again (`payout` goes `none` → `paid`
+  → `clawed`).
+- **Going back** (`POST /roadmap/levels/{level}/reopen`, optional `progressCents` =
+  what's left, 0 by default, below the target) reopens that level and every finished
+  level after it (amounts kept). One `level_reopened` event takes back the points they
+  hold, and their `payout` goes back to `none`, so finishing them again pays again. A
+  `clawed` level stays `clawed`.
+- Levels and points change in one transaction. Reopens stay out of the circle feed.
+  The streak never gates a level.
 - **`/urges/parse`** is plain rules, no AI: numbers, `$`, `k`, `grand` and spoken
   numbers ("two thousand dollars"). The app shows the result for the user to fix.
 - **Privacy:** money fields never appear in circle responses, and `level_reopened`

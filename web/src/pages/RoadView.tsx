@@ -71,7 +71,7 @@ export function RoadView({ levels, selected, onSelect }: { levels: Level[]; sele
             role="button"
             tabIndex={0}
             aria-pressed={isSelected}
-            aria-label={`Level ${level.level}: ${level.name}, ${level.status === "done" ? "done" : level.status === "active" ? "current level" : "locked"}`}
+            aria-label={`Level ${level.level}: ${level.name}, ${level.status === "done" ? "done" : level.status === "active" ? "current level" : "upcoming"}`}
             onClick={() => onSelect(level.level)}
             onKeyDown={keyDown(level.level)}
           >

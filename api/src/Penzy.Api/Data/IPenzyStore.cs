@@ -24,8 +24,8 @@ public interface IPenzyStore
     // Levels
     Task<IReadOnlyList<UserLevel>> GetLevelsAsync(Guid userId);
     Task SaveLevelAsync(Guid userId, UserLevel level);
-    /// <summary>Saves the changed levels and the (negative) points event together, all or nothing.</summary>
-    Task ReopenLevelAsync(Guid userId, IReadOnlyList<UserLevel> changed, PointEvent? pointsTakenBack);
+    /// <summary>Saves the changed levels and their point event (completion or reopen) together, all or nothing.</summary>
+    Task SaveLevelsAsync(Guid userId, IReadOnlyList<UserLevel> changed, PointEvent? pointEvent);
 
     /// <summary>Each user's active level, or 7 once all are done.</summary>
     Task<IReadOnlyDictionary<Guid, int>> GetCurrentLevelsAsync(IReadOnlyCollection<Guid> userIds);

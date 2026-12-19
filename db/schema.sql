@@ -33,17 +33,25 @@ INSERT INTO dbo.levels (level, name, completion_points) VALUES
 CREATE TABLE dbo.user_levels (
     user_id         UNIQUEIDENTIFIER NOT NULL CONSTRAINT fk_ul_user REFERENCES dbo.users(id) ON DELETE CASCADE,
     level           TINYINT          NOT NULL CONSTRAINT fk_ul_level REFERENCES dbo.levels(level),
-    status          VARCHAR(8)       NOT NULL CONSTRAINT ck_ul_status CHECK (status IN ('locked','active','done')),
+    status          VARCHAR(8)       NOT NULL CONSTRAINT ck_ul_status CHECK (status IN ('upcoming','active','done')),
     target_cents    BIGINT           NULL,     -- the user's own target, e.g. 100000 for level 1
     progress_cents  BIGINT           NULL,     -- private
     money_done      BIT              NOT NULL CONSTRAINT df_ul_money DEFAULT 0,
     started_on      DATE             NULL,
     completed_at    DATETIME2(0)     NULL,
+    payout          VARCHAR(6)       NOT NULL CONSTRAINT df_ul_payout DEFAULT 'none'
+                    CONSTRAINT ck_ul_payout CHECK (payout IN ('none','paid','clawed')),
     CONSTRAINT pk_user_levels PRIMARY KEY (user_id, level)
 );
-/* A level completes when money_done = 1 AND the user has a 30-day streak
-   (checked by the API, which then sets status = 'done', unlocks the next level
-   and writes a 'level_complete' point event). */
+/* Level rules (enforced by the API):
+   - A level is 'done' as soon as its money target is met (money_done = 1). Levels can
+     be met in any order, so several can complete at once, e.g. at onboarding.
+   - The lowest level that isn't done is 'active'; the others not done are 'upcoming'.
+   - The first completion writes a 'level_complete' point event and sets payout = 'paid'.
+   - If the target stops being met, the level reopens; when payout = 'paid' a
+     'level_reopened' event takes the completion points back and payout = 'clawed'.
+   - Completion points pay out once: a 'clawed' level that completes again earns nothing.
+   - The streak doesn't gate levels; it only sets the multiplier on daily points. */
 
 /* One row per user per local day. */
 CREATE TABLE dbo.day_logs (
@@ -72,17 +80,17 @@ CREATE TABLE dbo.urges (
 CREATE INDEX ix_urges_user_status ON dbo.urges (user_id, status, decide_after);
 
 /* Ledger of every point earned or lost. The leaderboard sums this table.
-   level_reopened is negative: going back to a finished level takes back its
-   completion points (and those of every finished level after it). */
+   level_reopened is negative: a finished level whose money target stops being met
+   loses its completion points (see the level rules above). */
 CREATE TABLE dbo.point_events (
     id           BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT pk_point_events PRIMARY KEY,
     user_id      UNIQUEIDENTIFIER NOT NULL CONSTRAINT fk_pe_user REFERENCES dbo.users(id) ON DELETE CASCADE,
     day          DATE             NOT NULL,
     kind         VARCHAR(16)      NOT NULL CONSTRAINT ck_pe_kind
                  CHECK (kind IN ('checkin','clean_day','urge_skipped','goal_first','level_complete','level_reopened')),
-    base_points  INT              NOT NULL,     -- 10, 10, 25, 50, or the level's completion_points (negative for level_reopened)
+    base_points  INT              NOT NULL,     -- 10, 10, 25, 50, or +/- the level's completion_points
     multiplier   DECIMAL(3,2)     NOT NULL,     -- 1.00, 1.50 (7-day streak) or 2.00 (30-day streak)
-    points       INT              NOT NULL,     -- base_points * multiplier, rounded
+    points       INT              NOT NULL,     -- base_points * multiplier, rounded; negative for level_reopened
     ref_id       UNIQUEIDENTIFIER NULL,         -- the urge, for urge_skipped
     created_at   DATETIME2(0)     NOT NULL CONSTRAINT df_pe_created DEFAULT SYSUTCDATETIME()
 );

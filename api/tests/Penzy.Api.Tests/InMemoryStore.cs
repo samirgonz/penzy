@@ -39,8 +39,8 @@ public sealed class InMemoryStore : IPenzyStore
             var user = new User(Guid.NewGuid(), externalId, displayName, timeZone);
             _users.Add(user);
             _levels[user.Id] = Enumerable.Range(1, 7).Select(n => new UserLevel(
-                n, LevelNames[n - 1], n == 1 ? LevelStatus.Active : LevelStatus.Locked, CompletionPoints[n - 1],
-                null, null, false, n == 1 ? today : null, null)).ToList();
+                n, LevelNames[n - 1], n == 1 ? LevelStatus.Active : LevelStatus.Upcoming, CompletionPoints[n - 1],
+                null, null, false, n == 1 ? today : null, null, Payout.None)).ToList();
             _sharing[user.Id] = Sharing.Default;
             return Task.FromResult(user);
         }
@@ -83,12 +83,12 @@ public sealed class InMemoryStore : IPenzyStore
         return Task.CompletedTask;
     }
 
-    public Task ReopenLevelAsync(Guid userId, IReadOnlyList<UserLevel> changed, PointEvent? pointsTakenBack)
+    public Task SaveLevelsAsync(Guid userId, IReadOnlyList<UserLevel> changed, PointEvent? pointEvent)
     {
         lock (_gate)
         {
             foreach (var level in changed) SaveLevelAsync(userId, level);
-            if (pointsTakenBack is { } e) _events.Add(e with { Id = _nextEventId++, CreatedAt = Clock.GetUtcNow().UtcDateTime });
+            if (pointEvent is { } e) _events.Add(e with { Id = _nextEventId++, CreatedAt = Clock.GetUtcNow().UtcDateTime });
         }
         return Task.CompletedTask;
     }

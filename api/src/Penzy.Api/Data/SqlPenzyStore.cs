@@ -54,7 +54,7 @@ public sealed class SqlPenzyStore(SqlConnectionFactory connections) : IPenzyStor
             await db.ExecuteAsync(
                 """
                 INSERT INTO dbo.user_levels (user_id, level, status, started_on)
-                SELECT @id, level, CASE WHEN level = 1 THEN 'active' ELSE 'locked' END,
+                SELECT @id, level, CASE WHEN level = 1 THEN 'active' ELSE 'upcoming' END,
                        CASE WHEN level = 1 THEN @today END
                 FROM dbo.levels;
                 INSERT INTO dbo.sharing_settings (user_id) VALUES (@id);
@@ -116,10 +116,10 @@ public sealed class SqlPenzyStore(SqlConnectionFactory connections) : IPenzyStor
 
     private sealed record LevelRow(
         int Level, string Name, string Status, int CompletionPoints, long? TargetCents, long? ProgressCents,
-        bool MoneyDone, DateTime? StartedOn, DateTime? CompletedAt)
+        bool MoneyDone, DateTime? StartedOn, DateTime? CompletedAt, string Payout)
     {
         public UserLevel ToLevel() => new(Level, Name, Status, CompletionPoints, TargetCents, ProgressCents, MoneyDone,
-            StartedOn is null ? null : FromSqlDate(StartedOn.Value), Utc(CompletedAt));
+            StartedOn is null ? null : FromSqlDate(StartedOn.Value), Utc(CompletedAt), Payout);
     }
 
     public async Task<IReadOnlyList<UserLevel>> GetLevelsAsync(Guid userId)
@@ -129,7 +129,7 @@ public sealed class SqlPenzyStore(SqlConnectionFactory connections) : IPenzyStor
             """
             SELECT CAST(ul.level AS INT) AS Level, l.name AS Name, ul.status AS Status, l.completion_points AS CompletionPoints,
                    ul.target_cents AS TargetCents, ul.progress_cents AS ProgressCents, ul.money_done AS MoneyDone,
-                   CAST(ul.started_on AS DATETIME2) AS StartedOn, ul.completed_at AS CompletedAt
+                   CAST(ul.started_on AS DATETIME2) AS StartedOn, ul.completed_at AS CompletedAt, ul.payout AS Payout
             FROM dbo.user_levels ul JOIN dbo.levels l ON l.level = ul.level
             WHERE ul.user_id = @userId
             ORDER BY ul.level
@@ -144,13 +144,13 @@ public sealed class SqlPenzyStore(SqlConnectionFactory connections) : IPenzyStor
         await UpdateLevelAsync(db, null, userId, level);
     }
 
-    public async Task ReopenLevelAsync(Guid userId, IReadOnlyList<UserLevel> changed, PointEvent? pointsTakenBack)
+    public async Task SaveLevelsAsync(Guid userId, IReadOnlyList<UserLevel> changed, PointEvent? pointEvent)
     {
         await using var db = await OpenAsync();
         await using var tx = (SqlTransaction)await db.BeginTransactionAsync();
         foreach (var level in changed)
             await UpdateLevelAsync(db, tx, userId, level);
-        if (pointsTakenBack is { } e)
+        if (pointEvent is { } e)
         {
             await db.ExecuteAsync(
                 """
@@ -168,14 +168,14 @@ public sealed class SqlPenzyStore(SqlConnectionFactory connections) : IPenzyStor
             """
             UPDATE dbo.user_levels
             SET status = @Status, target_cents = @TargetCents, progress_cents = @ProgressCents, money_done = @MoneyDone,
-                started_on = @StartedOn, completed_at = @CompletedAt
+                started_on = @StartedOn, completed_at = @CompletedAt, payout = @Payout
             WHERE user_id = @userId AND level = @Level
             """,
             new
             {
                 userId, level.Level, level.Status, level.TargetCents, level.ProgressCents, level.MoneyDone,
                 StartedOn = level.StartedOn is null ? (DateTime?)null : ToSqlDate(level.StartedOn.Value),
-                level.CompletedAt,
+                level.CompletedAt, level.Payout,
             },
             tx);
 

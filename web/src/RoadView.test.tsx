@@ -8,12 +8,13 @@ function levels(done: number, targetCents: number | null, progressCents: number 
   return [1, 2, 3, 4, 5, 6, 7].map((n) => ({
     level: n,
     name: `Level ${n}`,
-    status: n <= done ? "done" : n === done + 1 ? "active" : "locked",
+    status: n <= done ? "done" : n === done + 1 ? "active" : "upcoming",
     completionPoints: 500,
     targetCents: n === done + 1 ? targetCents : null,
     progressCents: n === done + 1 ? progressCents : null,
     moneyDone: n <= done,
     completedAt: null,
+    payout: n <= done ? "paid" : "none",
   }));
 }
 

@@ -47,7 +47,7 @@ public class ServiceTests
         var roadmap = await _service.GetRoadmapAsync(Ana);
         Assert.Equal(7, roadmap.Count);
         Assert.Equal(LevelStatus.Active, roadmap[0].Status);
-        Assert.All(roadmap.Skip(1), l => Assert.Equal(LevelStatus.Locked, l.Status));
+        Assert.All(roadmap.Skip(1), l => Assert.Equal(LevelStatus.Upcoming, l.Status));
     }
 
     [Fact]
@@ -240,33 +240,32 @@ public class ServiceTests
     [Fact]
     public void Goal_delay_is_null_without_progress() =>
         Assert.Null(PenzyService.EstimateGoalDelayDays(
-            new UserLevel(1, "x", LevelStatus.Active, 0, 100, 0, false, Today, null), Today, 5_000));
+            new UserLevel(1, "x", LevelStatus.Active, 0, 100, 0, false, Today, null, Payout.None), Today, 5_000));
 
     // ---- levels -----------------------------------------------------------------------
 
     [Fact]
-    public async Task Only_the_active_level_can_change()
+    public async Task Level_updates_reject_bad_input()
     {
-        var locked = await Fails(() => _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(1, null, null)));
-        Assert.Equal((409, "level_locked"), (locked.Status, locked.Code));
         await Fails(() => _service.UpdateLevelAsync(Ana, 8, new UpdateLevelRequest(1, null, null)));
         await Fails(() => _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(-5, null, null)));
     }
 
     [Fact]
-    public async Task Saving_less_than_the_target_keeps_the_level_active()
+    public async Task Meeting_the_target_completes_the_level_without_a_streak()
     {
-        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 99_999, null));
-        Assert.Equal((LevelStatus.Active, false), (level.Status, level.MoneyDone));
-        level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(0, 5_000, null)); // a zero target never completes
-        Assert.Equal(LevelStatus.Active, level.Status);
-        Assert.DoesNotContain(_store.Events, e => e.Kind == Kinds.LevelComplete);
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 100_000, null));
+        Assert.Equal((LevelStatus.Done, true, Payout.Paid), (level.Status, level.MoneyDone, level.Payout));
+        Assert.NotNull(level.CompletedAt);
+
+        Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
+        var completion = _store.Events.Single(e => e.Kind == Kinds.LevelComplete);
+        Assert.Equal((500, 1.00m), (completion.Points, completion.Multiplier));
     }
 
     [Fact]
     public async Task A_money_done_flag_left_from_the_old_rule_does_not_finish_the_level()
     {
-        await _service.GetMeAsync(Ana);
         var id = (await _service.GetMeAsync(Ana)).Id;
         var stale = (await _store.GetLevelsAsync(id))[0] with { MoneyDone = true };
         await _store.SaveLevelAsync(id, stale);
@@ -292,38 +291,85 @@ public class ServiceTests
     }
 
     [Fact]
-    public async Task Reaching_the_target_completes_the_level_without_a_streak()
+    public async Task A_zero_target_never_completes_the_level()
     {
-        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 25_000, null));
-        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null));
-        Assert.Equal((LevelStatus.Done, true), (level.Status, level.MoneyDone));
-        Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
-        Assert.Equal(500, (await _service.GetPointsAsync(Ana)).Total);
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(0, 5_000, null));
+        Assert.Equal((LevelStatus.Active, false), (level.Status, level.MoneyDone));
+        Assert.Empty(_store.Events);
     }
 
     [Fact]
-    public async Task Marking_the_money_done_completes_the_level()
+    public async Task Progress_below_the_target_keeps_the_level_active()
     {
-        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, true));
-        Assert.Equal(LevelStatus.Done, level.Status);
-        Assert.NotNull(level.CompletedAt);
+        var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 40_000, null));
+        Assert.Equal((LevelStatus.Active, false), (level.Status, level.MoneyDone));
+        Assert.Empty(_store.Events);
+    }
 
-        Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
-        var completion = _store.Events.Single(e => e.Kind == Kinds.LevelComplete);
-        Assert.Equal((500, 1.00m), (completion.Points, completion.Multiplier));
+    [Fact]
+    public async Task Several_levels_can_complete_on_day_one()
+    {
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, null, true)); // debt free already
+        Assert.Equal(1, (await _service.GetMeAsync(Ana)).ActiveLevel);
 
-        var done = await Fails(() => _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(1, null, null)));
-        Assert.Equal("level_done", done.Code);
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 120_000, null));
+        var roadmap = await _service.GetRoadmapAsync(Ana);
+        Assert.Equal([LevelStatus.Done, LevelStatus.Done, LevelStatus.Active], roadmap.Take(3).Select(l => l.Status));
+        Assert.Equal(3, (await _service.GetMeAsync(Ana)).ActiveLevel);
+        Assert.Equal(1_500, _store.Events.Where(e => e.Kind == Kinds.LevelComplete).Sum(e => e.Points));
+    }
+
+    [Fact]
+    public async Task Falling_below_the_target_reopens_the_level_and_takes_the_points_back_once()
+    {
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(100_000, 100_000, null));
+
+        var reopened = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 60_000, null));
+        Assert.Equal((LevelStatus.Active, false, Payout.ClawedBack), (reopened.Status, reopened.MoneyDone, reopened.Payout));
+        Assert.Null(reopened.CompletedAt);
+        Assert.Equal(-500, _store.Events.Single(e => e.Kind == Kinds.LevelReopened).Points);
+        Assert.Equal(0, _store.Events.Sum(e => e.Points));
+
+        // Completing it again doesn't pay a second time, and reopening again takes nothing more.
+        var again = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null));
+        Assert.Equal((LevelStatus.Done, Payout.ClawedBack), (again.Status, again.Payout));
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, false));
+        Assert.Single(_store.Events, e => e.Kind == Kinds.LevelComplete);
+        Assert.Single(_store.Events, e => e.Kind == Kinds.LevelReopened);
+        Assert.Equal(0, _store.Events.Sum(e => e.Points));
+    }
+
+    [Fact]
+    public async Task A_reopened_lower_level_becomes_active_again()
+    {
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, true));
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, null, true));
+        Assert.Equal(3, (await _service.GetMeAsync(Ana)).ActiveLevel);
+
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, false));
+        var roadmap = await _service.GetRoadmapAsync(Ana);
+        Assert.Equal([LevelStatus.Active, LevelStatus.Done, LevelStatus.Upcoming], roadmap.Take(3).Select(l => l.Status));
+    }
+
+    [Fact]
+    public async Task Level_reopens_stay_out_of_the_circle_feed()
+    {
+        await Link(Ana, Ben);
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, true));
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, null, false));
+        var feed = await _service.GetFeedAsync(Ben, null);
+        Assert.DoesNotContain(feed, f => f.Kind == Kinds.LevelReopened);
     }
 
     private async Task CompleteLevels(Caller who, int count)
     {
+        await SeedStreak(who, 30);
         for (var n = 1; n <= count; n++)
             await _service.UpdateLevelAsync(who, n, new UpdateLevelRequest(100_000, 100_000, true));
     }
 
     [Fact]
-    public async Task Going_back_reopens_the_level_locks_the_later_ones_and_takes_their_points()
+    public async Task Going_back_reopens_the_level_and_the_later_ones_and_takes_their_points()
     {
         await CompleteLevels(Ana, 3); // 500 + 1,000 + 2,000 points; level 4 active
         await _service.UpdateLevelAsync(Ana, 4, new UpdateLevelRequest(50_000, 10_000, null));
@@ -335,7 +381,7 @@ public class ServiceTests
         Assert.Equal(before - 3_000, result.TotalPoints);
         Assert.Equal(result.TotalPoints, (await _service.GetPointsAsync(Ana)).Total);
         Assert.Equal(
-            [LevelStatus.Done, LevelStatus.Active, LevelStatus.Locked, LevelStatus.Locked, LevelStatus.Locked, LevelStatus.Locked, LevelStatus.Locked],
+            [LevelStatus.Done, LevelStatus.Active, LevelStatus.Upcoming, LevelStatus.Upcoming, LevelStatus.Upcoming, LevelStatus.Upcoming, LevelStatus.Upcoming],
             result.Levels.Select(l => l.Status));
 
         var two = result.Levels[1];
@@ -343,7 +389,7 @@ public class ServiceTests
         Assert.Null(two.CompletedAt);
         Assert.Equal((100_000L, 40_000L), (two.TargetCents!.Value, two.ProgressCents!.Value)); // what's left
         Assert.Equal((50_000L, 10_000L), (result.Levels[3].TargetCents!.Value, result.Levels[3].ProgressCents!.Value)); // amounts kept
-        Assert.Null(result.Levels[2].CompletedAt);
+        Assert.Equal((false, (DateTime?)null, Payout.None), (result.Levels[2].MoneyDone, result.Levels[2].CompletedAt, result.Levels[2].Payout));
         Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
 
         var takeBack = _store.Events.Single(e => e.Kind == Kinds.LevelReopened);
@@ -355,7 +401,7 @@ public class ServiceTests
     }
 
     [Fact]
-    public async Task Finishing_a_reopened_level_again_earns_its_points_again()
+    public async Task Finishing_a_level_again_after_going_back_earns_its_points_again()
     {
         await CompleteLevels(Ana, 1);
         var afterFirst = (await _service.GetPointsAsync(Ana)).Total;
@@ -364,9 +410,25 @@ public class ServiceTests
 
         var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null));
 
-        Assert.Equal(LevelStatus.Done, level.Status);
+        Assert.Equal((LevelStatus.Done, Payout.Paid), (level.Status, level.Payout));
         Assert.Equal(afterFirst, (await _service.GetPointsAsync(Ana)).Total);
         Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
+    }
+
+    [Fact]
+    public async Task Going_back_never_repays_a_level_already_clawed_back()
+    {
+        await CompleteLevels(Ana, 2);                                                       // +1,500
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, 50_000, null)); // -1,000, clawed
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, 100_000, null)); // done again, no pay
+
+        var result = await _service.ReopenLevelAsync(Ana, 1, null);
+        Assert.Equal(500, result.PointsLost); // level 2 held no points
+        Assert.Equal(Payout.ClawedBack, result.Levels[1].Payout);
+
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null)); // +500 again
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, null, true));    // nothing
+        Assert.Equal(500, (await _service.GetPointsAsync(Ana)).Total);
     }
 
     [Fact]
@@ -374,7 +436,7 @@ public class ServiceTests
     {
         await CompleteLevels(Ana, 1);
         Assert.Equal("level_not_done", (await Fails(() => _service.ReopenLevelAsync(Ana, 2, null))).Code); // active
-        Assert.Equal("level_not_done", (await Fails(() => _service.ReopenLevelAsync(Ana, 3, null))).Code); // locked
+        Assert.Equal("level_not_done", (await Fails(() => _service.ReopenLevelAsync(Ana, 3, null))).Code); // upcoming
         await Fails(() => _service.ReopenLevelAsync(Ana, 0, null));
         await Fails(() => _service.ReopenLevelAsync(Ana, 8, null));
         await Fails(() => _service.ReopenLevelAsync(Ana, 1, new ReopenRequest(-1)));

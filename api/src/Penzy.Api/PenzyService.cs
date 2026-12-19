@@ -87,50 +87,45 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         return (await store.GetLevelsAsync(user.Id)).Select(ToResponse).ToList();
     }
 
+    /// <summary>
+    /// Any level can be updated, in any order, so someone who already has the $1,000
+    /// and no debt clears levels 1 and 2 on day one. A level is done as soon as its money
+    /// target is met, and pays its completion points the first time. If the target stops
+    /// being met, the level reopens and those points come off; completing it again pays
+    /// nothing more. The streak doesn't gate levels; it only drives the daily multiplier.
+    /// </summary>
     public async Task<LevelResponse> UpdateLevelAsync(Caller caller, int levelNumber, UpdateLevelRequest request)
     {
         if (levelNumber is < 1 or > 7) throw ApiException.BadRequest("level must be 1 to 7.");
         if (request.TargetCents < 0 || request.ProgressCents < 0) throw ApiException.BadRequest("Amounts can't be negative.");
 
         var user = await GetOrCreateUserAsync(caller);
-        var today = UserClock.Today(Now, user.TimeZone);
         var levels = await store.GetLevelsAsync(user.Id);
-        var level = levels.Single(l => l.Level == levelNumber);
+        var before = levels.Single(l => l.Level == levelNumber);
 
-        if (level.Status == LevelStatus.Locked) throw ApiException.Conflict("level_locked", "This level is still locked.");
-        if (level.Status == LevelStatus.Done) throw ApiException.Conflict("level_done", "This level is already done.");
+        var target = request.TargetCents ?? before.TargetCents ?? LevelRules.DefaultTargetCents(levelNumber);
+        var progress = request.ProgressCents ?? before.ProgressCents;
+        var amountsChanged = request.TargetCents is not null || request.ProgressCents is not null;
+        // A level that isn't done finishes when this request marks it done or the saved
+        // amount reaches the target; its stored money_done is ignored, since it may be left
+        // over from the old 30-day rule. A done level stays done until marked not done or,
+        // with a target, the saved amount falls below it.
+        var moneyDone = before.Status != LevelStatus.Done
+            ? request.MoneyDone == true || LevelRules.ReachedTarget(target, progress)
+            : request.MoneyDone ?? (amountsChanged && target is > 0 ? LevelRules.ReachedTarget(target, progress) : true);
 
-        // An active level's stored money_done is ignored: it may be left over from the old
-        // rule (money done, then wait for a 30-day streak). Only this request marking it
-        // done, or the saved amount reaching the target, finishes the level.
-        level = level with
-        {
-            TargetCents = request.TargetCents ?? level.TargetCents ?? LevelRules.DefaultTargetCents(level.Level),
-            ProgressCents = request.ProgressCents ?? level.ProgressCents,
-            MoneyDone = false,
-        };
-
-        // Done as soon as the saved amount reaches the target, or when marked done (for
-        // levels without a fixed amount). No streak needed.
-        if (request.MoneyDone == true || LevelRules.ReachedTarget(level.TargetCents, level.ProgressCents))
-        {
-            level = level with { Status = LevelStatus.Done, MoneyDone = true, CompletedAt = NowUtc };
-            var next = levels.SingleOrDefault(l => l.Level == levelNumber + 1);
-            if (next is not null)
-                await store.SaveLevelAsync(user.Id, next with { Status = LevelStatus.Active, StartedOn = today });
-
-            await store.TryAddPointEventAsync(new PointEvent(
-                0, user.Id, today, Kinds.LevelComplete, level.CompletionPoints, 1.00m, level.CompletionPoints, null, NowUtc));
-        }
-
-        await store.SaveLevelAsync(user.Id, level);
-        return ToResponse(level);
+        var (after, _) = await ApplyLevelAsync(user, levels,
+            before with { TargetCents = target, ProgressCents = progress, MoneyDone = moneyDone });
+        return ToResponse(after.Single(l => l.Level == levelNumber));
     }
 
     /// <summary>
     /// Go back to a finished level (e.g. the emergency fund was spent on an emergency).
-    /// The level is active again, every level after it is locked again (amounts kept),
-    /// and the completion points of each level that is no longer finished are taken back.
+    /// The level and every finished level after it reopen (amounts kept; this level's
+    /// saved amount becomes request.ProgressCents, 0 when omitted, below its target). The
+    /// completion points they hold come off as one level_reopened event, and finishing
+    /// them again pays those points again. A level whose points were already clawed back
+    /// (its target fell below) still never pays twice.
     /// </summary>
     public async Task<ReopenedResponse> ReopenLevelAsync(Caller caller, int levelNumber, ReopenRequest? request)
     {
@@ -147,26 +142,78 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         if (LevelRules.ReachedTarget(level.TargetCents ?? LevelRules.DefaultTargetCents(level.Level), left))
             throw ApiException.BadRequest("What's left must be less than the target, or the level would be finished again.");
 
-        var pointsLost = levels.Where(l => l.Level >= levelNumber && l.Status == LevelStatus.Done).Sum(l => l.CompletionPoints);
-        var changed = new List<UserLevel>
+        var reopened = levels.Where(l => l.Level >= levelNumber && l.Status == LevelStatus.Done).ToList();
+        var pointsLost = reopened.Where(l => l.Payout == Payout.Paid).Sum(l => l.CompletionPoints);
+        var withReopened = levels.Select(l => !reopened.Contains(l) ? l : l with
         {
-            level with { Status = LevelStatus.Active, MoneyDone = false, ProgressCents = left, CompletedAt = null, StartedOn = today },
-        };
-        changed.AddRange(levels
-            .Where(l => l.Level > levelNumber && l.Status != LevelStatus.Locked)
-            .Select(l => l with { Status = LevelStatus.Locked, MoneyDone = false, CompletedAt = null, StartedOn = null }));
+            Status = LevelStatus.Upcoming,
+            MoneyDone = false,
+            CompletedAt = null,
+            ProgressCents = l.Level == levelNumber ? left : l.ProgressCents,
+            StartedOn = l.Level == levelNumber ? today : null,
+            Payout = l.Payout == Payout.Paid ? Payout.None : l.Payout, // taken back now, so it pays again
+        }).ToList();
 
         var takeBack = pointsLost == 0 ? null
             : new PointEvent(0, user.Id, today, Kinds.LevelReopened, -pointsLost, 1.00m, -pointsLost, null, NowUtc);
-        await store.ReopenLevelAsync(user.Id, changed, takeBack);
+        var after = WithActiveLevel(withReopened, today);
+        await store.SaveLevelsAsync(user.Id, after.Where((l, i) => l != levels[i]).ToList(), takeBack);
+        return new ReopenedResponse(after.Select(ToResponse).ToList(), pointsLost, await store.SumPointsAsync(user.Id));
+    }
 
-        var after = levels.Select(l => changed.SingleOrDefault(c => c.Level == l.Level) ?? l).Select(ToResponse).ToList();
-        return new ReopenedResponse(after, pointsLost, await store.SumPointsAsync(user.Id));
+    /// <summary>The lowest level that isn't done is active; the rest that aren't done are upcoming.</summary>
+    private static List<UserLevel> WithActiveLevel(IReadOnlyList<UserLevel> levels, DateOnly today)
+    {
+        var activeLevel = levels.FirstOrDefault(l => l.Status != LevelStatus.Done)?.Level;
+        return levels.Select(l =>
+            l.Status == LevelStatus.Done ? l
+            : l.Level == activeLevel ? l with { Status = LevelStatus.Active, StartedOn = l.StartedOn ?? today }
+            : l with { Status = LevelStatus.Upcoming }).ToList();
+    }
+
+    /// <summary>
+    /// Applies one level's new amounts and moneyDone: completes it (paying its points the
+    /// first time) or reopens it (taking them back if it holds them), then sets the lowest
+    /// level not done as active. Saves the levels and any point event in one transaction.
+    /// </summary>
+    private async Task<(IReadOnlyList<UserLevel> Levels, PointEvent? PointEvent)> ApplyLevelAsync(
+        User user, IReadOnlyList<UserLevel> levels, UserLevel level)
+    {
+        var today = UserClock.Today(Now, user.TimeZone);
+        var wasDone = levels.Single(l => l.Level == level.Level).Status == LevelStatus.Done;
+        PointEvent? pointEvent = null;
+
+        if (level.MoneyDone && !wasDone)
+        {
+            level = level with { Status = LevelStatus.Done, CompletedAt = NowUtc };
+            if (level.Payout == Payout.None)
+            {
+                level = level with { Payout = Payout.Paid };
+                pointEvent = new PointEvent(
+                    0, user.Id, today, Kinds.LevelComplete, level.CompletionPoints, 1.00m, level.CompletionPoints, null, NowUtc);
+            }
+        }
+        else if (!level.MoneyDone && wasDone)
+        {
+            level = level with { Status = LevelStatus.Upcoming, CompletedAt = null };
+            if (level.Payout == Payout.Paid)
+            {
+                level = level with { Payout = Payout.ClawedBack };
+                pointEvent = new PointEvent(
+                    0, user.Id, today, Kinds.LevelReopened, -level.CompletionPoints, 1.00m, -level.CompletionPoints, null, NowUtc);
+            }
+        }
+
+        var after = WithActiveLevel(levels.Select(l => l.Level == level.Level ? level : l).ToList(), today);
+
+        var changed = after.Where((l, i) => l.Level == level.Level || l != levels[i]).ToList();
+        await store.SaveLevelsAsync(user.Id, changed, pointEvent);
+        return (after, pointEvent);
     }
 
     private static LevelResponse ToResponse(UserLevel l) =>
         new(l.Level, l.Name, l.Status, l.CompletionPoints, l.TargetCents ?? LevelRules.DefaultTargetCents(l.Level),
-            l.ProgressCents, l.MoneyDone, l.CompletedAt);
+            l.ProgressCents, l.MoneyDone, l.CompletedAt, l.Payout);
 
     // ---- today --------------------------------------------------------------------------
 

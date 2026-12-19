@@ -92,19 +92,27 @@ for the soft-delete period (7 days here).
 | Clean day: no unplanned purchase | 10 |
 | Log an urge, then skip it after the 24-hour wait | 25 bonus |
 | Pay your goal first (any amount, or "nothing this time") | 50 |
-| Finish a level | 500, doubling to 32,000 at level 7 |
-| Go back to a finished level | Minus that level's points and those of every finished level after it |
+| Finish a level | 500, doubling to 32,000 at level 7 (paid once per level) |
+| A finished level's money stops being met | Minus that level's completion points |
 
 Daily points multiply by 1.5 from a 7-day streak and by 2 from a 30-day streak (the
-maximum). A missed day resets the streak, except for one free freeze a month. A
-level completes as soon as the amount saved reaches its target ($1,000 for level 1
-unless you set another) (or it's marked done,
-for a level without a fixed amount), and the next level starts. No streak is needed.
+maximum). A missed day resets the streak, except for one free freeze a month. The
+streak only drives this multiplier; it doesn't hold levels back.
 
-Going back is for when a level's money gets used, such as the emergency fund after an
-emergency. You say how much is left in it (below the target), the level becomes
-current again and the levels after it lock again (their amounts are kept). The points come back by finishing the levels again. Friends see the
-new level and points, but going back never appears in their feed.
+A level completes as soon as its money target is met ($1,000 for level 1 unless you
+set another), so someone who already has
+$1,000 saved and no debt clears levels 1 and 2 on day one. If a level's target later
+stops being met, the level reopens and its completion points come off. Each level pays
+its completion points only once, so completing it again after that earns nothing more,
+which stops anyone moving money in and out to farm points.
+
+Going back ("Go back to this level") is a separate choice, for when a level's money
+gets used, such as the emergency fund after an emergency. You say how much is left in
+it (below the target). That level and every finished level after it reopen (their
+amounts are kept), and their completion points come off. Unlike a target falling
+below, finishing them again after going back earns those points again (except a level
+whose points were already taken back once). Friends see the new level and points, but
+going back never appears in their feed.
 
 ## Setting it up
 

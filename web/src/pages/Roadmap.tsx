@@ -20,24 +20,26 @@ export function RoadmapPage() {
     <>
       <h1 className="page-title">Roadmap</h1>
       <p className="muted intro">
-        Seven levels, one at a time. A level is done as soon as you've saved its target, and the next one starts.
-        Amounts here are private: friends only see your level.
+        Seven levels. A level is done as soon as its money is there, so if you already have some of them, mark them done
+        today. Amounts here are private: friends only see your level.
       </p>
 
       <RoadView levels={levels} selected={selected.level} onSelect={setChosen} />
 
       <section className={`card level-detail ${selected.status}`} aria-live="polite">
         <p className="level-kicker">
-          Level {selected.level} · {selected.status === "done" ? "Done" : selected.status === "active" ? "Current level" : "Locked"}
+          Level {selected.level} · {selected.status === "done" ? "Done" : selected.status === "active" ? "Current level" : "Coming up"}
         </p>
         <h2>{selected.name}</h2>
         <p className="muted small">
           {selected.status === "done" && selected.completedAt
-            ? `Finished ${new Date(selected.completedAt).toLocaleDateString()} · +${selected.completionPoints.toLocaleString()} points`
-            : `${selected.completionPoints.toLocaleString()} points when done`}
+            ? `Finished ${new Date(selected.completedAt).toLocaleDateString()}${selected.payout === "paid" ? ` · +${selected.completionPoints.toLocaleString()} points` : ""}`
+            : selected.payout === "clawed"
+              ? "Its points were already earned once, so finishing it again earns none."
+              : `${selected.completionPoints.toLocaleString()} points when done`}
         </p>
-        {selected.status === "active" && (
-          <ActiveLevel
+        {selected.status !== "done" && (
+          <LevelMoney
             key={selected.level}
             level={selected}
             onSaved={() => {
@@ -46,7 +48,6 @@ export function RoadmapPage() {
             }}
           />
         )}
-        {selected.status === "locked" && <p>Unlocks when you finish level {selected.level - 1}.</p>}
         {selected.status === "done" && (
           <GoBack
             key={selected.level}
@@ -65,27 +66,28 @@ export function RoadmapPage() {
 
 /**
  * Going back to a finished level, e.g. after spending the emergency fund on an emergency.
- * Costs the completion points of this level and every finished level after it.
+ * This level and every finished level after it reopen, and the completion points they
+ * hold come off. Finishing them again earns those points back.
  */
 function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDone: () => void }) {
   const { api, notify, pointsChanged } = useApp();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+
   const [left, setLeft] = useState("0");
   const leftCents = parseDollars(left);
   const leftTooMuch = leftCents != null && level.targetCents != null && level.targetCents > 0 && leftCents >= level.targetCents;
   const leftValid = leftCents !== undefined && !leftTooMuch;
-
-  const undone = levels.filter((l) => l.level >= level.level && l.status === "done");
-  const pointsLost = undone.reduce((sum, l) => sum + l.completionPoints, 0);
-  const lastUndone = undone[undone.length - 1]?.level ?? level.level;
-  const which = lastUndone === level.level ? `level ${level.level}` : `levels ${level.level} to ${lastUndone}`;
+  const reopening = levels.filter((l) => l.level >= level.level && l.status === "done");
+  const pointsLost = reopening.filter((l) => l.payout === "paid").reduce((sum, l) => sum + l.completionPoints, 0);
+  const last = reopening[reopening.length - 1]?.level ?? level.level;
+  const which = last === level.level ? `level ${level.level}` : `levels ${level.level} to ${last}`;
 
   async function goBack() {
     setBusy(true);
     try {
       const result = await api.reopenLevel(level.level, leftCents ?? 0);
-      notify(`Back to level ${level.level}. −${result.pointsLost.toLocaleString()} points.`);
+      notify(result.pointsLost > 0 ? `Back to level ${level.level}. −${result.pointsLost.toLocaleString()} points.` : `Back to level ${level.level}.`);
       pointsChanged();
       onDone();
     } catch (error) {
@@ -111,10 +113,12 @@ function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDo
         <strong>Go back to level {level.level}?</strong>
       </p>
       <ul className="small">
-        <li>
-          You'll lose <strong>{pointsLost.toLocaleString()} points</strong>, the points for {which}. Finishing again earns them back.
-        </li>
-        <li>Level {level.level} becomes your current level{levels.some((l) => l.level > level.level && l.status !== "locked") ? " and the levels after it lock again" : ""}. Your saved amounts are kept.</li>
+        {pointsLost > 0 && (
+          <li>
+            You'll lose <strong>{pointsLost.toLocaleString()} points</strong>, the points for {which}. Finishing again earns them back.
+          </li>
+        )}
+        <li>{last === level.level ? `Level ${level.level} reopens.` : `Levels ${level.level} to ${last} reopen.`} Your saved amounts are kept.</li>
         <li>Your circle won't see this in their feed, only your new level and points.</li>
       </ul>
       <label className="field">
@@ -125,7 +129,7 @@ function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDo
       {leftTooMuch && <p className="field-error">That's the whole target ({formatCents(level.targetCents ?? 0)}), so the level would still be done.</p>}
       <div className="actions">
         <button className="danger" disabled={busy || !leftValid} onClick={goBack}>
-          {busy ? "Going back…" : `Go back and lose ${pointsLost.toLocaleString()} points`}
+          {busy ? "Going back…" : pointsLost > 0 ? `Go back and lose ${pointsLost.toLocaleString()} points` : "Go back"}
         </button>
         <button className="secondary" disabled={busy} onClick={() => setAsking(false)}>
           Cancel
@@ -135,7 +139,8 @@ function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDo
   );
 }
 
-function ActiveLevel({ level, onSaved }: { level: Level; onSaved: () => void }) {
+/** The money for a level that isn't done yet, active or coming up: any level can be filled in and completed. */
+function LevelMoney({ level, onSaved }: { level: Level; onSaved: () => void }) {
   const { api, notify, pointsChanged } = useApp();
   const [target, setTarget] = useState(centsToInput(level.targetCents));
   const [progress, setProgress] = useState(centsToInput(level.progressCents));
@@ -170,7 +175,11 @@ function ActiveLevel({ level, onSaved }: { level: Level; onSaved: () => void }) 
         ...(complete && !hasTarget ? { moneyDone: true } : {}),
       });
       if (saved.status === "done") {
-        notify(`Level ${level.level} done! +${saved.completionPoints.toLocaleString()} points`);
+        notify(
+          level.payout === "none"
+            ? `Level ${level.level} done! +${saved.completionPoints.toLocaleString()} points`
+            : `Level ${level.level} done again.`,
+        );
         pointsChanged();
       } else {
         notify("Saved.");

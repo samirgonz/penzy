@@ -14,7 +14,10 @@ export interface Sharing {
   shareCheckins: boolean;
 }
 
-export type LevelStatus = "locked" | "active" | "done";
+export type LevelStatus = "upcoming" | "active" | "done";
+
+/** none: never completed; paid: completion points held; clawed: taken back once, never paid again. */
+export type Payout = "none" | "paid" | "clawed";
 
 export interface Level {
   level: number;
@@ -25,6 +28,7 @@ export interface Level {
   progressCents: number | null;
   moneyDone: boolean;
   completedAt: string | null;
+  payout: Payout;
 }
 
 export interface Reopened {
