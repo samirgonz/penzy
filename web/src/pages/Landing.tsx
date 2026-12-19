@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "../router";
+import journeyPicture from "../assets/penzy-journey.webp";
 
 // What signed-out visitors see: the landing page, which explains Penzy, and the sign-in
 // page it links to. Neither imports the sign-in code, so tests can render them alone.
@@ -8,7 +9,6 @@ export function LandingPage() {
   return (
     <div className="landing">
       <section className="hero-screen">
-        <RoadToFreedom />
         <header className="landing-nav">
           <Brand />
           <Link to="/signin" className="button primary">
@@ -16,6 +16,7 @@ export function LandingPage() {
           </Link>
         </header>
         <div className="hero">
+          <div className="hero-copy">
           <h1>
             Control your money.
             <br />
@@ -29,6 +30,8 @@ export function LandingPage() {
             Start your journey
           </Link>
           <p className="small">Free. No bank connection. Your amounts stay private.</p>
+          </div>
+          <JourneyPicture framed />
         </div>
       </section>
 
@@ -167,7 +170,7 @@ export function SignInPage(props: {
   const message = messageFor(props.today ?? new Date());
   return (
     <main className="signin">
-      <RoadToFreedom decorative />
+      <JourneyPicture decorative />
       <div className="signin-card">
         <Brand />
         <Sunrise />
@@ -219,146 +222,23 @@ function Feature({ title, children }: { title: string; children: string }) {
   );
 }
 
-// ---- illustration: a road winding up through green hills toward a rising sun -------------
+// ---- illustration: a path with gold coins winding up green hills to a home ---------------
 
-const W = 1200;
-const H = 440;
-const HORIZON = 228;
-/** Sky added above the scene, so the drawing can fill a whole window with text over the sky. */
-const SKY = 360;
-
-/** The road's centre and half-width at t (0 = front edge, 1 = the horizon). */
-function roadAt(t: number) {
-  const x = 610 + 220 * t + 170 * (1 - t) * Math.sin(2.3 * Math.PI * t);
-  const y = H - (H - HORIZON) * Math.pow(t, 0.8);
-  const half = 190 * Math.pow(1 - t, 1.5) + 3;
-  return { x, y, half };
-}
-
-function roadShapes() {
-  const n = 80;
-  const left: string[] = [];
-  const right: string[] = [];
-  const centre: string[] = [];
-  for (let i = 0; i <= n; i++) {
-    const { x, y, half } = roadAt(i / n);
-    left.push(`${(x - half).toFixed(1)},${y.toFixed(1)}`);
-    right.unshift(`${(x + half).toFixed(1)},${y.toFixed(1)}`);
-    if (i < n) centre.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-  }
-  // Seven stops spread evenly along the road as drawn, so they never crowd at a bend.
-  const samples = Array.from({ length: 401 }, (_, i) => roadAt(i / 400));
-  const along = [0];
-  for (let i = 1; i < samples.length; i++)
-    along.push(along[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y));
-  const total = along[along.length - 1];
-  const stops = [0, 1, 2, 3, 4, 5, 6].map((k) => {
-    const want = total * (0.1 + (0.8 * k) / 6);
-    const { x, y, half } = samples[along.findIndex((d) => d >= want)];
-    return { x, y, r: Math.max(2.5, half * 0.05) };
-  });
-  return {
-    road: `M${left.join(" L")} L${right.join(" L")} Z`,
-    centre: `M${centre.join(" L")}`,
-    stops,
-    end: roadAt(1),
-  };
-}
-
-const SHAPES = roadShapes();
-
-function RoadToFreedom({ decorative = false }: { decorative?: boolean }) {
-  const { road, centre, stops, end } = SHAPES;
+/**
+ * The journey picture from the Lovable design: framed beside the words on the landing page,
+ * or filling the window behind the sign-in card.
+ */
+function JourneyPicture({ decorative = false, framed = false }: { decorative?: boolean; framed?: boolean }) {
   return (
-    <svg
-      className="scene"
-      viewBox={`0 0 ${W} ${H + SKY}`}
-      preserveAspectRatio="xMidYMax slice"
-      {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-labelledby": "road-title" })}
-    >
-      {!decorative && <title id="road-title">A road winding up through green hills, past seven stops, toward a rising sun.</title>}
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#cdeee9" />
-            <stop offset="0.7" stopColor="#fdf0cf" />
-            <stop offset="1" stopColor="#fde7b0" />
-          </linearGradient>
-          <radialGradient id="glow">
-            <stop offset="0" stopColor="#fcd34d" stopOpacity="0.9" />
-            <stop offset="1" stopColor="#fcd34d" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#5fb59f" />
-            <stop offset="1" stopColor="#2f8f7b" />
-          </linearGradient>
-          <linearGradient id="asphalt" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#8a9a95" />
-            <stop offset="1" stopColor="#475651" />
-          </linearGradient>
-        </defs>
-
-        <rect width={W} height={H + SKY} fill="url(#sky)" />
-        <g fill="#ffffff" opacity="0.85">
-          <ellipse cx="150" cy="300" rx="80" ry="20" />
-          <ellipse cx="205" cy="284" rx="50" ry="22" />
-          <ellipse cx="1040" cy="250" rx="90" ry="18" />
-          <ellipse cx="1095" cy="236" rx="48" ry="20" />
-          <ellipse cx="260" cy="430" rx="70" ry="18" />
-          <ellipse cx="310" cy="416" rx="46" ry="20" />
-          <ellipse cx="980" cy="470" rx="80" ry="16" />
-          <ellipse cx="1030" cy="458" rx="44" ry="18" />
-        </g>
-        <g transform={`translate(0 ${SKY})`}>
-
-        {/* the sun, a ring like Penzy's logo, rising behind the far hills */}
-        <circle cx={end.x} cy={HORIZON - 18} r="170" fill="url(#glow)" />
-        <circle cx={end.x} cy={HORIZON - 18} r="62" fill="#fde68a" stroke="#fbbf24" strokeWidth="14" />
-
-
-        <path d={`M0 ${HORIZON + 6} C 180 170, 360 190, 520 ${HORIZON - 6} S 700 ${HORIZON + 4}, 760 ${HORIZON} L760 ${H} L0 ${H} Z`} fill="#9fd4c4" />
-        <path d={`M640 ${HORIZON + 2} C 900 196, 1000 150, ${W} 186 L${W} ${H} L640 ${H} Z`} fill="#86c8b5" />
-        <rect y={HORIZON} width={W} height={H - HORIZON} fill="url(#ground)" />
-
-        <path d={`M0 ${H} L0 330 C 120 300, 260 330, 360 ${H} Z`} fill="#3f9f88" />
-        <path d={`M${W} ${H} L${W} 320 C 1080 290, 960 330, 900 ${H} Z`} fill="#3f9f88" />
-
-        <path d={road} fill="url(#asphalt)" />
-        <path d={centre} fill="none" stroke="#fef3c7" strokeWidth="3" strokeDasharray="14 12" strokeLinecap="round" />
-
-        {stops.map((s, i) => (
-          <g key={i}>
-            <circle cx={s.x} cy={s.y} r={s.r * 2.2} fill="#ffffff" />
-            <circle cx={s.x} cy={s.y} r={s.r * 1.4} fill={i === 0 ? "#f59e0b" : "#0f766e"} />
-          </g>
-        ))}
-
-        {/* the finish flag where the road meets the sun */}
-        <g transform={`translate(${end.x + 4} ${end.y})`}>
-          <line x1="0" y1="0" x2="0" y2="-30" stroke="#17201d" strokeWidth="2.5" />
-          <path d="M0 -30 L20 -24 L0 -18 Z" fill="#f59e0b" />
-        </g>
-
-        <g fill="#2a7d6b">
-          <Tree x={150} y={372} s={1.2} />
-          <Tree x={235} y={392} s={1.5} />
-          <Tree x={1010} y={360} s={1.1} />
-          <Tree x={1100} y={388} s={1.6} />
-          <Tree x={420} y={262} s={0.55} />
-          <Tree x={960} y={258} s={0.5} />
-        </g>
-        </g>
-      </svg>
-  );
-}
-
-function Tree({ x, y, s }: { x: number; y: number; s: number }) {
-  return (
-    <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <rect x="-3" y="-4" width="6" height="16" fill="#6b4f2a" />
-      <circle cx="0" cy="-20" r="20" />
-      <circle cx="-12" cy="-10" r="13" />
-      <circle cx="12" cy="-10" r="13" />
-    </g>
+    <div className={framed ? "journey-picture" : "scene"}>
+      <img
+        src={journeyPicture}
+        alt={decorative ? "" : "A path with gold coins winding up through green hills to a home under a warm sun."}
+        width={1536}
+        height={1024}
+        decoding="async"
+      />
+    </div>
   );
 }
 
