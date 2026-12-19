@@ -42,6 +42,8 @@ export function PersonPage({ userId }: { userId: string }) {
       <Link to="/circle" className="back">
         ← Circle
       </Link>
+      <div className="split">
+      <div className="split-main">
       <section className="card profile">
         <h1>{p.displayName}</h1>
         <p className="muted">
@@ -63,7 +65,9 @@ export function PersonPage({ userId }: { userId: string }) {
           Working on: <strong>{p.levelName}</strong>
         </p>
       </section>
+      </div>
 
+      <div className="split-side">
       <section className="card">
         <h2>Their circle</h2>
         {p.sharedConnections.length === 0 && p.hiddenConnections === 0 ? (
@@ -94,6 +98,8 @@ export function PersonPage({ userId }: { userId: string }) {
       <button className="danger" disabled={removing} onClick={remove}>
         Remove from my circle
       </button>
+      </div>
+      </div>
     </>
   );
 }

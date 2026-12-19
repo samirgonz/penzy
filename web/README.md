@@ -8,7 +8,7 @@ API call carries an access token for the Penzy API's `access` scope.
 |---|---|
 | `src/main.tsx`, `src/auth.ts` | Start-up and sign-in (MSAL) |
 | `src/api.ts` | Typed client for every operation in `api/openapi.yaml`; retries while the paused database wakes up |
-| `src/App.tsx` | Sign-in screen, header, tabs, routes |
+| `src/App.tsx` | The signed-out pages or the app, routes; the app has a header and bottom tabs on phones, and a sidebar on screens 64rem (about 1024 px) and wider, where every page also spreads into two columns |
 | `src/pages/` | Today, Urges, Roadmap (with the road in `RoadView.tsx`), Circle, a person, an invite, Settings; and for signed-out visitors, `Landing.tsx`: the landing page at `/` (what Penzy is, with a drawn road illustration) and the sign-in page at `/signin` (a positive message that changes daily, and the sign-in button) |
 | `src/road.ts` | The road's geometry: turns, stops and how far along you are |
 | `src/speech.ts` | Voice input with the browser's own speech recognition |

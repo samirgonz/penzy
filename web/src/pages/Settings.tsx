@@ -12,6 +12,7 @@ export function SettingsPage() {
   return (
     <>
       <h1 className="page-title">Settings</h1>
+      <div className="settings-grid">
       {me.data ? <Profile me={me.data} onSaved={me.reload} /> : me.error ? <ErrorCard error={me.error} retry={me.reload} /> : <Loading />}
       {sharing.data ? (
         <SharingCard sharing={sharing.data} onSaved={sharing.reload} />
@@ -24,6 +25,7 @@ export function SettingsPage() {
           Sign out
         </button>
       </section>
+      </div>
     </>
   );
 }

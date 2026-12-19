@@ -65,6 +65,7 @@ function Shell() {
 
   return (
     <AppContext.Provider value={context}>
+      <Sidebar />
       <header className="top">
         <Link to="/" className="brand">
           <Logo />
@@ -116,6 +117,50 @@ function Pages() {
         <Link to="/">Go to today</Link>
       </p>
     </section>
+  );
+}
+
+/** Desktop only: the logo, every section and your streak and points, down the left side. */
+function Sidebar() {
+  const path = usePath();
+  return (
+    <aside className="sidebar">
+      <Link to="/" className="brand">
+        <Logo />
+      </Link>
+      <nav aria-label="Main">
+        {[...tabs, { to: "/settings", label: "Settings", icon: <GearIcon /> }].map((tab) => {
+          const active = tab.to === "/" ? path === "/" : path === tab.to || path.startsWith(`${tab.to}/`);
+          return (
+            <Link key={tab.to} to={tab.to} className="side-link" aria-current={active ? "page" : undefined}>
+              {tab.icon}
+              <span>{tab.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+      <SideStats />
+    </aside>
+  );
+}
+
+function SideStats() {
+  const { api, pointsVersion } = useApp();
+  const points = useLoad(() => api.points(), [api, pointsVersion]);
+  const p = points.data;
+  return (
+    <div className="side-stats" aria-label="Your points">
+      <div>
+        <span className="side-stat-value">
+          <FlameIcon /> {p ? p.streakDays : "…"}
+        </span>
+        <span className="side-stat-label">day streak</span>
+      </div>
+      <div>
+        <span className="side-stat-value">{p ? p.thisMonth.toLocaleString() : "…"}</span>
+        <span className="side-stat-label">points this month</span>
+      </div>
+    </div>
   );
 }
 

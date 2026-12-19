@@ -15,6 +15,8 @@ export function CirclePage() {
   return (
     <>
       <h1 className="page-title">Circle</h1>
+      <div className="split">
+      <div className="split-main">
 
       <div className="segmented" role="group" aria-label="Period">
         <button aria-pressed={period === "month"} onClick={() => setPeriod("month")}>
@@ -54,7 +56,9 @@ export function CirclePage() {
         <Loading />
       )}
       {board.data?.length === 1 && <p className="muted empty">It's just you so far. Invite a friend to keep each other going.</p>}
+      </div>
 
+      <div className="split-side">
       <InviteCard />
 
       <h2 className="section-title">Activity</h2>
@@ -79,6 +83,8 @@ export function CirclePage() {
       ) : (
         <Loading />
       )}
+      </div>
+      </div>
     </>
   );
 }

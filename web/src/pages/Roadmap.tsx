@@ -24,7 +24,11 @@ export function RoadmapPage() {
         Amounts here are private: friends only see your level.
       </p>
 
-      <RoadView levels={levels} selected={selected.level} onSelect={setChosen} />
+      <div className="split road-split">
+      <div className="split-main">
+        <RoadView levels={levels} selected={selected.level} onSelect={setChosen} />
+      </div>
+      <div className="split-side sticky">
 
       <section className={`card level-detail ${selected.status}`} aria-live="polite">
         <p className="level-kicker">
@@ -59,6 +63,8 @@ export function RoadmapPage() {
           />
         )}
       </section>
+      </div>
+      </div>
     </>
   );
 }

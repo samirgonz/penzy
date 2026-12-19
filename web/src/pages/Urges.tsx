@@ -25,7 +25,11 @@ export function UrgesPage() {
   return (
     <>
       <h1 className="page-title">Urges</h1>
-      <NewUrge onCreated={urges.reload} />
+      <div className="split">
+      <div className="split-side sticky">
+        <NewUrge onCreated={urges.reload} />
+      </div>
+      <div className="split-main">
 
       {urges.error && !urges.data ? <ErrorCard error={urges.error} retry={urges.reload} /> : null}
       {!urges.data && !urges.error && <Loading />}
@@ -57,6 +61,8 @@ export function UrgesPage() {
           )}
         </>
       )}
+      </div>
+      </div>
     </>
   );
 }

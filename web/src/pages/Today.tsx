@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { errorText, useApp, useLoad } from "../app-context";
 import { ErrorCard, FlameIcon, Loading } from "../App";
-import { formatDay } from "../format";
+import { formatCents, formatDay, ordinal } from "../format";
+import { levelFraction } from "../road";
 import { Link } from "../router";
 import type { Award } from "../types";
 
@@ -40,6 +41,8 @@ export function TodayPage() {
   return (
     <>
       <h1 className="page-title">{formatDay(t.day)}</h1>
+      <div className="split">
+      <div className="split-main">
 
       <section className="stats" aria-label="Your progress">
         <div className="stat">
@@ -62,6 +65,7 @@ export function TodayPage() {
         </div>
       </section>
 
+      <div className="today-grid">
       <section className="card task">
         <div>
           <h2>Daily check-in</h2>
@@ -131,6 +135,81 @@ export function TodayPage() {
           {t.waitingUrges > 0 ? "See waiting urges" : "Log an urge"}
         </Link>
       </section>
+      </div>
+      </div>
+      <aside className="split-side">
+        <LevelGlance />
+        <CircleGlance />
+      </aside>
+      </div>
     </>
+  );
+}
+
+/** Beside the tasks: how far along the current level is. */
+function LevelGlance() {
+  const { api, pointsVersion } = useApp();
+  const roadmap = useLoad(() => api.roadmap(), [api, pointsVersion]);
+  if (!roadmap.data) return null;
+  const level = roadmap.data.find((l) => l.status === "active");
+  if (!level) {
+    return (
+      <section className="card glance">
+        <p className="level-kicker">Roadmap</p>
+        <h2>All seven levels done</h2>
+        <Link to="/roadmap">See your road</Link>
+      </section>
+    );
+  }
+  const percent = Math.round(levelFraction(level) * 100);
+  return (
+    <section className="card glance">
+      <p className="level-kicker">Level {level.level} of 7</p>
+      <h2>{level.name}</h2>
+      {level.targetCents ? (
+        <>
+          <div className="progress" aria-label={`${percent}% of target`}>
+            <div className="progress-bar" style={{ width: `${percent}%` }} />
+            <span className="progress-text">{percent}%</span>
+          </div>
+          <p className="muted small">
+            {formatCents(level.progressCents ?? 0)} of {formatCents(level.targetCents)} saved
+          </p>
+        </>
+      ) : (
+        <p className="muted small">Set a target to see how far along you are.</p>
+      )}
+      <Link to="/roadmap">Open the roadmap</Link>
+    </section>
+  );
+}
+
+/** Beside the tasks: the top of the circle this month. */
+function CircleGlance() {
+  const { api, pointsVersion } = useApp();
+  const board = useLoad(() => api.leaderboard("month"), [api, pointsVersion]);
+  if (!board.data) return null;
+  const me = board.data.find((m) => m.isMe);
+  return (
+    <section className="card glance">
+      <p className="level-kicker">Your circle this month</p>
+      {board.data.length <= 1 ? (
+        <p className="muted small">It's just you so far. Invite a friend to keep each other going.</p>
+      ) : (
+        <>
+          <h2>{me ? `You're ${ordinal(me.rank)}` : "This month"}</h2>
+          <ol className="glance-board">
+            {board.data.slice(0, 3).map((m) => (
+              <li key={m.userId} className={m.isMe ? "me" : undefined}>
+                <span className="rank">{m.rank}</span>
+                <span className="who">{m.isMe ? "You" : m.displayName}</span>
+                <span className="score">{m.points.toLocaleString()}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      <Link to="/circle">Open your circle</Link>
+    </section>
   );
 }

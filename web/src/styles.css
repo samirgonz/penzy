@@ -172,6 +172,115 @@ a {
   .page { order: 3; width: 100%; }
 }
 
+.glance h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }
+.glance .progress { margin-bottom: 0.4rem; }
+.glance > a { display: inline-block; margin-top: 0.6rem; font-weight: 650; }
+.glance-board { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+.glance-board li { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.5rem; border-radius: 10px; }
+.glance-board li.me { background: var(--brand-soft); }
+.glance-board .rank { width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; background: var(--bg); font-weight: 800; font-size: 0.85rem; }
+.glance-board .who { flex: 1; font-weight: 600; }
+.glance-board .score { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* ---- desktop: a sidebar and a wide, two-column main area ------------------------------ */
+
+.sidebar { display: none; }
+
+@media (min-width: 64rem) {
+  #root { display: block; }
+  body { background: var(--bg); }
+  .top, .tabs { display: none; }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 15.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+    padding: 1.5rem 1rem;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    z-index: 10;
+  }
+  .sidebar .brand { margin: 0 0 0 0.6rem; }
+  .sidebar nav { display: flex; flex-direction: column; gap: 0.25rem; }
+  .side-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 0.8rem;
+    border-radius: 12px;
+    color: var(--muted);
+    font-weight: 650;
+    text-decoration: none;
+  }
+  .side-link:hover { background: var(--bg); color: var(--text); }
+  .side-link[aria-current="page"] { background: var(--brand-soft); color: var(--brand); }
+  .side-stats {
+    margin-top: auto;
+    display: grid;
+    gap: 0.9rem;
+    padding: 1rem;
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  .side-stats > div { display: flex; flex-direction: column; }
+  .side-stat-value { font-size: 1.35rem; font-weight: 800; display: inline-flex; align-items: center; gap: 0.3rem; font-variant-numeric: tabular-nums; }
+  .side-stat-label { font-size: 0.8rem; color: var(--muted); }
+
+  .banner { margin-left: 15.5rem; }
+  .page {
+    order: initial;
+    max-width: none;
+    width: auto;
+    margin: 0 0 0 15.5rem;
+    padding: clamp(1.5rem, 3vw, 2.75rem) clamp(1.5rem, 4vw, 4rem) 3rem;
+  }
+  .page > * { max-width: 88rem; }
+  .page-title { font-size: 2rem; margin: 0 0 1.25rem; letter-spacing: -0.02em; }
+  .intro { max-width: 46rem; }
+
+  /* Two columns: the main content, and a narrower side column. */
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+    gap: clamp(1.25rem, 2.5vw, 2.5rem);
+    align-items: start;
+  }
+  .split-side.sticky { position: sticky; top: 1.5rem; }
+  .split > div > :first-child { margin-top: 0; }
+  /* Urges: the form on the left, the lists on the right. */
+  .page .split:has(> .split-side:first-child) { grid-template-columns: minmax(22rem, 28rem) minmax(0, 1fr); }
+
+  /* Today: bigger numbers, then the tasks as a grid of cards. */
+  .stats { gap: 1rem; margin-bottom: 1.25rem; }
+  .stat { padding: 1.1rem; }
+  .stat-value { font-size: 1.9rem; }
+  .stat-label { font-size: 0.85rem; }
+  .today-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    gap: 1rem;
+    align-items: stretch;
+  }
+  .today-grid > .card { margin: 0; display: flex; flex-direction: column; }
+  .today-grid > .card > :last-child { margin-top: auto; }
+
+  .split-main > .today-grid { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+  .glance { margin-bottom: 1rem; }
+
+  .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+  .settings-grid > .card { margin: 0; }
+
+  .road-split .roadmap { max-height: calc(100dvh - 12rem); width: 100%; }
+}
+
 /* ---- pieces ---------------------------------------------------------------------- */
 
 .card {
