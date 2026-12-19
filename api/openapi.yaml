@@ -12,7 +12,9 @@ info:
     - urge logged, then skipped after the 24-hour wait: 25 bonus
     - pay your goal first ("moved" or "nothing this time"): 50
     - level complete: 500, doubling each level up to 32,000, paid once per level
-    - a finished level reopening: minus that level's completion points (not earned again)
+    - a finished level's target falling below: minus that level's completion points (not earned again)
+    - going back to a finished level: minus the completion points of it and every finished
+      level after it (earned again by finishing them again)
     Streak multiplier on all daily points: 1.5x from 7 days in a row, 2x from 30 (maximum).
     The streak doesn't gate levels. A level completes as soon as its money target is met
     and reopens, losing its completion points, if the target stops being met.
@@ -142,10 +144,11 @@ paths:
       summary: Go back to a finished level
       description: |
         For when money from a finished level is spent again, e.g. the emergency fund
-        after an emergency. The same as setting moneyDone false: only this level
-        reopens (levels after it keep their own status), and if it still holds its
-        completion points they are taken back as a level_reopened point event, which
-        never appears in the circle feed. Completing it again earns nothing more.
+        after an emergency. This level and every finished level after it reopen
+        (their target and progress are kept), and the completion points they hold are
+        taken back as one level_reopened point event, which never appears in the circle
+        feed. Their payout returns to none, so finishing them again pays again; a level
+        already clawed back (its target fell below) never pays twice.
         progressCents is what's still saved for the reopened level (0 if omitted);
         it must be below the level's target.
       parameters:
@@ -447,7 +450,7 @@ components:
         payout:
           type: string
           enum: [none, paid, clawed]
-          description: none = never completed; paid = completion points held; clawed = taken back after a reopen and won't pay again
+          description: none = never completed; paid = completion points held; clawed = taken back when its target fell below, and won't pay again
 
     Reopened:
       type: object

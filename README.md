@@ -106,11 +106,13 @@ stops being met, the level reopens and its completion points come off. Each leve
 its completion points only once, so completing it again after that earns nothing more,
 which stops anyone moving money in and out to farm points.
 
-Going back (the "reopen" button) is for when a level's money gets used, such as the
-emergency fund after an emergency. You say how much is left in it (below the target).
-Only that level reopens; the levels after it keep
-their own status, since each is judged on its own target. Friends see the new level
-and points, but a reopen never appears in their feed.
+Going back ("Go back to this level") is a separate choice, for when a level's money
+gets used, such as the emergency fund after an emergency. You say how much is left in
+it (below the target). That level and every finished level after it reopen (their
+amounts are kept), and their completion points come off. Unlike a target falling
+below, finishing them again after going back earns those points again (except a level
+whose points were already taken back once). Friends see the new level and points, but
+going back never appears in their feed.
 
 ## Setting it up
 

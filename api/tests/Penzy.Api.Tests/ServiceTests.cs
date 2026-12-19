@@ -369,7 +369,7 @@ public class ServiceTests
     }
 
     [Fact]
-    public async Task Going_back_reopens_only_that_level_and_takes_its_points()
+    public async Task Going_back_reopens_the_level_and_the_later_ones_and_takes_their_points()
     {
         await CompleteLevels(Ana, 3); // 500 + 1,000 + 2,000 points; level 4 active
         await _service.UpdateLevelAsync(Ana, 4, new UpdateLevelRequest(50_000, 10_000, null));
@@ -377,11 +377,11 @@ public class ServiceTests
 
         var result = await _service.ReopenLevelAsync(Ana, 2, new ReopenRequest(40_000));
 
-        Assert.Equal(1_000, result.PointsLost);
-        Assert.Equal(before - 1_000, result.TotalPoints);
+        Assert.Equal(3_000, result.PointsLost);
+        Assert.Equal(before - 3_000, result.TotalPoints);
         Assert.Equal(result.TotalPoints, (await _service.GetPointsAsync(Ana)).Total);
         Assert.Equal(
-            [LevelStatus.Done, LevelStatus.Active, LevelStatus.Done, LevelStatus.Upcoming, LevelStatus.Upcoming, LevelStatus.Upcoming, LevelStatus.Upcoming],
+            [LevelStatus.Done, LevelStatus.Active, LevelStatus.Upcoming, LevelStatus.Upcoming, LevelStatus.Upcoming, LevelStatus.Upcoming, LevelStatus.Upcoming],
             result.Levels.Select(l => l.Status));
 
         var two = result.Levels[1];
@@ -389,11 +389,11 @@ public class ServiceTests
         Assert.Null(two.CompletedAt);
         Assert.Equal((100_000L, 40_000L), (two.TargetCents!.Value, two.ProgressCents!.Value)); // what's left
         Assert.Equal((50_000L, 10_000L), (result.Levels[3].TargetCents!.Value, result.Levels[3].ProgressCents!.Value)); // amounts kept
-        Assert.NotNull(result.Levels[2].CompletedAt); // level 3 stands on its own target
+        Assert.Equal((false, (DateTime?)null, Payout.None), (result.Levels[2].MoneyDone, result.Levels[2].CompletedAt, result.Levels[2].Payout));
         Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
 
         var takeBack = _store.Events.Single(e => e.Kind == Kinds.LevelReopened);
-        Assert.Equal((-1_000, -1_000, 1.00m), (takeBack.Points, takeBack.BasePoints, takeBack.Multiplier));
+        Assert.Equal((-3_000, -3_000, 1.00m), (takeBack.Points, takeBack.BasePoints, takeBack.Multiplier));
         await Link(Ana, Ben); // Ben can see Ana's activity, but never that she went back
         var feed = await _service.GetFeedAsync(Ben, null);
         Assert.Contains(feed, f => f.Kind == Kinds.LevelComplete);
@@ -401,7 +401,7 @@ public class ServiceTests
     }
 
     [Fact]
-    public async Task Finishing_a_reopened_level_again_earns_nothing_more()
+    public async Task Finishing_a_level_again_after_going_back_earns_its_points_again()
     {
         await CompleteLevels(Ana, 1);
         var afterFirst = (await _service.GetPointsAsync(Ana)).Total;
@@ -410,9 +410,25 @@ public class ServiceTests
 
         var level = await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null));
 
-        Assert.Equal((LevelStatus.Done, Payout.ClawedBack), (level.Status, level.Payout));
-        Assert.Equal(afterFirst - 500, (await _service.GetPointsAsync(Ana)).Total);
+        Assert.Equal((LevelStatus.Done, Payout.Paid), (level.Status, level.Payout));
+        Assert.Equal(afterFirst, (await _service.GetPointsAsync(Ana)).Total);
         Assert.Equal(2, (await _service.GetMeAsync(Ana)).ActiveLevel);
+    }
+
+    [Fact]
+    public async Task Going_back_never_repays_a_level_already_clawed_back()
+    {
+        await CompleteLevels(Ana, 2);                                                       // +1,500
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, 50_000, null)); // -1,000, clawed
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, 100_000, null)); // done again, no pay
+
+        var result = await _service.ReopenLevelAsync(Ana, 1, null);
+        Assert.Equal(500, result.PointsLost); // level 2 held no points
+        Assert.Equal(Payout.ClawedBack, result.Levels[1].Payout);
+
+        await _service.UpdateLevelAsync(Ana, 1, new UpdateLevelRequest(null, 100_000, null)); // +500 again
+        await _service.UpdateLevelAsync(Ana, 2, new UpdateLevelRequest(null, null, true));    // nothing
+        Assert.Equal(500, (await _service.GetPointsAsync(Ana)).Total);
     }
 
     [Fact]

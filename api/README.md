@@ -43,13 +43,17 @@ The container app sets all of these (`infra/container-app-api.tf`).
 - **A level completes** as soon as its money target is met (`moneyDone`, or progress
   reaching the target), in any order, so several can complete at once. The lowest level
   not done is active; the rest are upcoming. The first completion awards its points.
-- **A level reopens** when its target stops being met, through `PUT` (moneyDone false
-  or progress below target) or `POST /roadmap/levels/{level}/reopen`, whose optional
-  `progressCents` is what's left (0 by default, below the target). Only that level
-  reopens; a `level_reopened` event takes its completion points back. Completion points
-  pay out once per level, so completing it again earns nothing (`payout` goes `none` →
-  `paid` → `clawed`). The levels and the points change in one transaction. Reopens stay
-  out of the circle feed. The streak never gates a level.
+- **A level reopens** when its target stops being met through `PUT` (moneyDone false
+  or progress below target). Only that level reopens; a `level_reopened` event takes
+  its completion points back, and they never pay again (`payout` goes `none` → `paid`
+  → `clawed`).
+- **Going back** (`POST /roadmap/levels/{level}/reopen`, optional `progressCents` =
+  what's left, 0 by default, below the target) reopens that level and every finished
+  level after it (amounts kept). One `level_reopened` event takes back the points they
+  hold, and their `payout` goes back to `none`, so finishing them again pays again. A
+  `clawed` level stays `clawed`.
+- Levels and points change in one transaction. Reopens stay out of the circle feed.
+  The streak never gates a level.
 - **`/urges/parse`** is plain rules, no AI: numbers, `$`, `k`, `grand` and spoken
   numbers ("two thousand dollars"). The app shows the result for the user to fix.
 - **Privacy:** money fields never appear in circle responses, and `level_reopened`

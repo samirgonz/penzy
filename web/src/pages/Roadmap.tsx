@@ -52,6 +52,7 @@ export function RoadmapPage() {
           <GoBack
             key={selected.level}
             level={selected}
+            levels={levels}
             onDone={() => {
               setChosen(null);
               roadmap.reload();
@@ -65,10 +66,10 @@ export function RoadmapPage() {
 
 /**
  * Going back to a finished level, e.g. after spending the emergency fund on an emergency.
- * Only this level reopens. It costs this level's completion points if it still holds
- * them, and they are never earned again.
+ * This level and every finished level after it reopen, and the completion points they
+ * hold come off. Finishing them again earns those points back.
  */
-function GoBack({ level, onDone }: { level: Level; onDone: () => void }) {
+function GoBack({ level, levels, onDone }: { level: Level; levels: Level[]; onDone: () => void }) {
   const { api, notify, pointsChanged } = useApp();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -77,13 +78,16 @@ function GoBack({ level, onDone }: { level: Level; onDone: () => void }) {
   const leftCents = parseDollars(left);
   const leftTooMuch = leftCents != null && level.targetCents != null && level.targetCents > 0 && leftCents >= level.targetCents;
   const leftValid = leftCents !== undefined && !leftTooMuch;
-  const pointsLost = level.payout === "paid" ? level.completionPoints : 0;
+  const reopening = levels.filter((l) => l.level >= level.level && l.status === "done");
+  const pointsLost = reopening.filter((l) => l.payout === "paid").reduce((sum, l) => sum + l.completionPoints, 0);
+  const last = reopening[reopening.length - 1]?.level ?? level.level;
+  const which = last === level.level ? `level ${level.level}` : `levels ${level.level} to ${last}`;
 
   async function goBack() {
     setBusy(true);
     try {
       const result = await api.reopenLevel(level.level, leftCents ?? 0);
-      notify(result.pointsLost > 0 ? `Level ${level.level} reopened. −${result.pointsLost.toLocaleString()} points.` : `Level ${level.level} reopened.`);
+      notify(result.pointsLost > 0 ? `Back to level ${level.level}. −${result.pointsLost.toLocaleString()} points.` : `Back to level ${level.level}.`);
       pointsChanged();
       onDone();
     } catch (error) {
@@ -111,10 +115,10 @@ function GoBack({ level, onDone }: { level: Level; onDone: () => void }) {
       <ul className="small">
         {pointsLost > 0 && (
           <li>
-            You'll lose <strong>{pointsLost.toLocaleString()} points</strong>, this level's points. Finishing it again won't earn them back.
+            You'll lose <strong>{pointsLost.toLocaleString()} points</strong>, the points for {which}. Finishing again earns them back.
           </li>
         )}
-        <li>Only level {level.level} reopens; the levels after it keep their own progress and amounts.</li>
+        <li>{last === level.level ? `Level ${level.level} reopens.` : `Levels ${level.level} to ${last} reopen.`} Your saved amounts are kept.</li>
         <li>Your circle won't see this in their feed, only your new level and points.</li>
       </ul>
       <label className="field">

@@ -120,10 +120,12 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
     }
 
     /// <summary>
-    /// Go back to a finished level (e.g. the emergency fund was spent on an emergency):
-    /// the same as marking its money not done. Only that level reopens; its completion
-    /// points come off if it still holds them. Levels after it keep their own status.
-    /// request.ProgressCents is what's still saved for it (0 when omitted), below its target.
+    /// Go back to a finished level (e.g. the emergency fund was spent on an emergency).
+    /// The level and every finished level after it reopen (amounts kept; this level's
+    /// saved amount becomes request.ProgressCents, 0 when omitted, below its target). The
+    /// completion points they hold come off as one level_reopened event, and finishing
+    /// them again pays those points again. A level whose points were already clawed back
+    /// (its target fell below) still never pays twice.
     /// </summary>
     public async Task<ReopenedResponse> ReopenLevelAsync(Caller caller, int levelNumber, ReopenRequest? request)
     {
@@ -132,6 +134,7 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         if (left < 0) throw ApiException.BadRequest("Amounts can't be negative.");
 
         var user = await GetOrCreateUserAsync(caller);
+        var today = UserClock.Today(Now, user.TimeZone);
         var levels = await store.GetLevelsAsync(user.Id);
         var level = levels.Single(l => l.Level == levelNumber);
         if (level.Status != LevelStatus.Done)
@@ -139,9 +142,33 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
         if (LevelRules.ReachedTarget(level.TargetCents ?? LevelRules.DefaultTargetCents(level.Level), left))
             throw ApiException.BadRequest("What's left must be less than the target, or the level would be finished again.");
 
-        var (after, pointEvent) = await ApplyLevelAsync(user, levels, level with { MoneyDone = false, ProgressCents = left });
-        var pointsLost = pointEvent is { Kind: Kinds.LevelReopened } ? -pointEvent.Points : 0;
+        var reopened = levels.Where(l => l.Level >= levelNumber && l.Status == LevelStatus.Done).ToList();
+        var pointsLost = reopened.Where(l => l.Payout == Payout.Paid).Sum(l => l.CompletionPoints);
+        var withReopened = levels.Select(l => !reopened.Contains(l) ? l : l with
+        {
+            Status = LevelStatus.Upcoming,
+            MoneyDone = false,
+            CompletedAt = null,
+            ProgressCents = l.Level == levelNumber ? left : l.ProgressCents,
+            StartedOn = l.Level == levelNumber ? today : null,
+            Payout = l.Payout == Payout.Paid ? Payout.None : l.Payout, // taken back now, so it pays again
+        }).ToList();
+
+        var takeBack = pointsLost == 0 ? null
+            : new PointEvent(0, user.Id, today, Kinds.LevelReopened, -pointsLost, 1.00m, -pointsLost, null, NowUtc);
+        var after = WithActiveLevel(withReopened, today);
+        await store.SaveLevelsAsync(user.Id, after.Where((l, i) => l != levels[i]).ToList(), takeBack);
         return new ReopenedResponse(after.Select(ToResponse).ToList(), pointsLost, await store.SumPointsAsync(user.Id));
+    }
+
+    /// <summary>The lowest level that isn't done is active; the rest that aren't done are upcoming.</summary>
+    private static List<UserLevel> WithActiveLevel(IReadOnlyList<UserLevel> levels, DateOnly today)
+    {
+        var activeLevel = levels.FirstOrDefault(l => l.Status != LevelStatus.Done)?.Level;
+        return levels.Select(l =>
+            l.Status == LevelStatus.Done ? l
+            : l.Level == activeLevel ? l with { Status = LevelStatus.Active, StartedOn = l.StartedOn ?? today }
+            : l with { Status = LevelStatus.Upcoming }).ToList();
     }
 
     /// <summary>
@@ -177,14 +204,7 @@ public sealed class PenzyService(IPenzyStore store, TimeProvider clock)
             }
         }
 
-        var withLevel = levels.Select(l => l.Level == level.Level ? level : l).ToList();
-
-        // The lowest level that isn't done is active; the rest that aren't done are upcoming.
-        var activeLevel = withLevel.FirstOrDefault(l => l.Status != LevelStatus.Done)?.Level;
-        var after = withLevel.Select(l =>
-            l.Status == LevelStatus.Done ? l
-            : l.Level == activeLevel ? l with { Status = LevelStatus.Active, StartedOn = l.StartedOn ?? today }
-            : l with { Status = LevelStatus.Upcoming }).ToList();
+        var after = WithActiveLevel(levels.Select(l => l.Level == level.Level ? level : l).ToList(), today);
 
         var changed = after.Where((l, i) => l.Level == level.Level || l != levels[i]).ToList();
         await store.SaveLevelsAsync(user.Id, changed, pointEvent);
