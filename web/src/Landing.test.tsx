@@ -21,10 +21,8 @@ describe("landing page", () => {
     expect(html).toContain("not financial advice");
   });
 
-  it("draws the road illustration with seven stops and a description", () => {
-    expect(html).toContain('role="img"');
-    expect(html).toContain("<title");
-    expect(html).not.toContain("NaN");
+  it("shows the journey picture with a description", () => {
+    expect(html).toMatch(/<img[^>]+penzy-journey[^>]+alt="A path with gold coins/);
   });
 });
 
