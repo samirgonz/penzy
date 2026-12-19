@@ -551,6 +551,10 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 }
 
 /* ---- landing and sign-in (signed out) ------------------------------------------------- */
+/* Full width at every size: bands run edge to edge, with side padding that grows with the
+   window. Only running text keeps a reading width. */
+
+.landing, .signin { --gutter: clamp(1.25rem, 5vw, 6rem); }
 
 .button {
   display: inline-block;
@@ -559,180 +563,180 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   font-weight: 700;
   text-decoration: none;
 }
-.button.large { padding: 0.85rem 1.6rem; font-size: 1.1rem; }
+.button.large { padding: 0.9rem 1.8rem; font-size: clamp(1.05rem, 1.2vw, 1.25rem); }
 
 .landing { min-height: 100dvh; display: flex; flex-direction: column; }
 .landing main { flex: 1; }
 
+/* The first screen: the drawing fills the window, the words sit in its sky. The drawing is
+   light in both colour schemes, so the words over it stay dark. */
+.hero-screen {
+  position: relative;
+  /* The whole first screen, but no taller than the drawing needs on very tall windows. */
+  min-height: min(100dvh, max(75vw, 40rem));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #17201d;
+}
+@media (max-width: 40rem) { .hero-screen { min-height: 100dvh; } }
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 .landing-nav {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 1rem;
-  max-width: 72rem;
-  width: 100%;
-  margin: 0 auto;
-  padding: 1rem 1.5rem;
+  padding: clamp(0.9rem, 2vw, 1.5rem) var(--gutter);
 }
-
+.hero-screen .brand { color: #17201d; }
 .hero {
-  max-width: 60rem;
-  margin: 0 auto;
-  padding: 2.5rem 1.5rem 1.5rem;
+  position: relative;
   text-align: center;
+  padding: clamp(1.5rem, 6vh, 5rem) var(--gutter) 0;
 }
 .hero h1 {
-  text-wrap: balance;
-  font-size: clamp(2rem, 5vw, 3.4rem);
+  font-size: clamp(2.2rem, 5vw, 5rem);
   letter-spacing: -0.03em;
   margin-bottom: 1rem;
+  text-wrap: balance;
 }
 .hero-lede {
-  font-size: 1.2rem;
-  text-wrap: balance;
-  color: var(--muted);
+  font-size: clamp(1.1rem, 1.5vw, 1.45rem);
+  color: #3d4b46;
   margin: 0 auto 1.75rem;
-  max-width: 36rem;
+  max-width: 44rem;
+  text-wrap: balance;
 }
-.hero .small { margin-top: 0.9rem; }
+.hero .small { margin-top: 0.9rem; color: #3d4b46; }
+.hero-screen .primary { color: #fff; }
 
-.hero-art {
-  margin: 1rem auto 0;
-  max-width: 72rem;
-  padding: 0 1.5rem;
+.landing-section { padding: clamp(3rem, 7vw, 6rem) var(--gutter); }
+.landing-section.alt { background: var(--surface); }
+.landing-section h2, .landing-cta h2 {
+  font-size: clamp(1.7rem, 3vw, 2.8rem);
+  letter-spacing: -0.02em;
+  text-align: center;
 }
-.hero-art svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 24px;
-  box-shadow: var(--shadow);
-}
-
-.landing-section {
-  max-width: 64rem;
-  margin: 0 auto;
-  padding: 3.5rem 1.5rem 0;
-}
-.landing-section h2 { font-size: 1.9rem; letter-spacing: -0.02em; text-align: center; }
 .section-lede {
   text-align: center;
   color: var(--muted);
-  max-width: 40rem;
-  margin: 0 auto 1.75rem;
-  font-size: 1.08rem;
+  max-width: 46rem;
+  margin: 0 auto 2rem;
+  font-size: clamp(1.05rem, 1.3vw, 1.25rem);
 }
-.landing-section > h2 + .feature-grid { margin-top: 1.5rem; }
+.landing-section > h2 + .feature-grid { margin-top: 2rem; }
 
 .feature-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: clamp(1rem, 2vw, 2rem);
 }
 .feature {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 1.25rem 1.35rem;
+  padding: clamp(1.25rem, 2vw, 2rem);
   box-shadow: var(--shadow);
 }
-.feature h3 { font-size: 1.1rem; color: var(--brand); }
-.feature p { margin: 0; color: var(--muted); }
+.alt .feature { background: var(--bg); }
+.feature h3 { font-size: clamp(1.1rem, 1.4vw, 1.35rem); color: var(--brand); }
+.feature p { margin: 0; color: var(--muted); font-size: clamp(1rem, 1.1vw, 1.1rem); }
 
+/* Seven cards across a wide window, wrapping as it narrows. */
 .level-steps {
   list-style: none;
   padding: 0;
-  margin: 0 auto;
-  max-width: 40rem;
+  margin: 0;
   display: grid;
-  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: clamp(0.75rem, 1.5vw, 1.25rem);
 }
 .level-steps li {
-  display: grid;
-  grid-template-columns: 2.4rem 1fr auto;
-  align-items: center;
-  gap: 0.9rem;
-  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 0.6rem 1rem 0.6rem 0.6rem;
+  border-radius: var(--radius);
+  padding: 1.1rem;
 }
 .level-number {
   display: grid;
   place-items: center;
-  width: 2.4rem;
-  height: 2.4rem;
+  width: 2.6rem;
+  height: 2.6rem;
   border-radius: 50%;
   background: var(--brand-soft);
   color: var(--brand);
   font-weight: 800;
 }
 .level-steps li:first-child .level-number { background: var(--accent); color: #3b2604; }
-.level-name { font-weight: 600; }
+.level-name { font-weight: 650; flex: 1; }
 .level-points { color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 
 .privacy {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: clamp(2rem, 5vw, 5rem);
   align-items: center;
 }
 .privacy h2 { text-align: left; }
-.privacy p { color: var(--muted); font-size: 1.08rem; }
+.privacy p { color: var(--muted); font-size: clamp(1.05rem, 1.3vw, 1.25rem); max-width: 40rem; }
 .cheer {
   margin: 0;
   background: var(--accent-soft);
   border-radius: var(--radius);
-  padding: 1.5rem 1.75rem;
+  padding: clamp(1.5rem, 3vw, 2.5rem);
 }
-.cheer p { margin: 0 0 0.5rem; font-size: 1.4rem; font-weight: 700; color: var(--text); }
+.cheer p { margin: 0 0 0.5rem; font-size: clamp(1.3rem, 2vw, 1.9rem); font-weight: 700; color: var(--text); }
 .cheer footer { color: var(--muted); font-size: 0.9rem; }
 
 .landing-cta {
-  max-width: 64rem;
-  margin: 4rem auto 0;
-  padding: 3rem 1.5rem;
+  padding: clamp(3.5rem, 8vw, 7rem) var(--gutter);
   text-align: center;
   background: linear-gradient(160deg, var(--brand-soft), var(--accent-soft));
-  border-radius: 24px;
 }
-.landing-cta h2 { font-size: 1.9rem; letter-spacing: -0.02em; }
-.landing-cta p { color: var(--muted); margin: 0 0 1.5rem; font-size: 1.1rem; }
-@media (min-width: 66rem) { .landing-cta { padding: 3.5rem 2rem; } }
-@media (max-width: 66rem) { .landing-cta { margin-left: 1.5rem; margin-right: 1.5rem; } }
+.landing-cta p { color: var(--muted); margin: 0 0 1.75rem; font-size: clamp(1.05rem, 1.3vw, 1.25rem); }
 
 .landing-footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem 1.5rem;
-  max-width: 72rem;
-  width: 100%;
-  margin: 3rem auto 0;
-  padding: 1.5rem;
+  padding: 1.5rem var(--gutter);
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.9rem;
 }
 
+/* Sign-in: the same drawing fills the window behind the card. */
 .signin {
+  position: relative;
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 1.5rem;
-  background: linear-gradient(170deg, var(--accent-soft), var(--brand-soft) 45%, var(--bg) 85%);
+  padding: var(--gutter);
+  overflow: hidden;
 }
 .signin-card {
-  width: 100%;
-  max-width: 30rem;
-  background: var(--surface);
+  position: relative;
+  width: min(100%, 32rem);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(6px);
   border-radius: 24px;
-  padding: 2rem 2rem 1.5rem;
-  box-shadow: var(--shadow);
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+  box-shadow: 0 10px 40px rgb(16 24 22 / 18%);
   text-align: center;
 }
 .signin-card .brand { margin: 0; }
 .signin-sun { display: block; width: 9rem; margin: 1.5rem auto 0.5rem; }
-.signin-card h1 { font-size: 1.85rem; letter-spacing: -0.02em; margin-bottom: 0.75rem; }
+.signin-card h1 { font-size: clamp(1.6rem, 2.4vw, 2.1rem); letter-spacing: -0.02em; margin-bottom: 0.75rem; }
 .signin-message { color: var(--muted); font-size: 1.08rem; margin: 0 0 1.5rem; }
 .signin-card .note, .signin-card .error-card { text-align: left; margin-bottom: 1rem; }
 .signin-card .wide { padding: 0.85rem 1rem; font-size: 1.05rem; }

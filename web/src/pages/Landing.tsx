@@ -7,15 +7,15 @@ import { Link } from "../router";
 export function LandingPage() {
   return (
     <div className="landing">
-      <header className="landing-nav">
-        <Brand />
-        <Link to="/signin" className="button primary">
-          Sign in
-        </Link>
-      </header>
-
-      <main>
-        <section className="hero">
+      <section className="hero-screen">
+        <RoadToFreedom />
+        <header className="landing-nav">
+          <Brand />
+          <Link to="/signin" className="button primary">
+            Sign in
+          </Link>
+        </header>
+        <div className="hero">
           <h1>
             Control your money.
             <br />
@@ -28,11 +28,11 @@ export function LandingPage() {
           <Link to="/signin" className="button primary large">
             Start your journey
           </Link>
-          <p className="small muted">Free. No bank connection. Your amounts stay private.</p>
-        </section>
+          <p className="small">Free. No bank connection. Your amounts stay private.</p>
+        </div>
+      </section>
 
-        <RoadToFreedom />
-
+      <main>
         <section className="landing-section">
           <h2>Why Penzy</h2>
           <p className="section-lede">
@@ -52,7 +52,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="landing-section">
+        <section className="landing-section alt">
           <h2>Seven levels, one road</h2>
           <p className="section-lede">
             A clear path from your first $1,000 to building wealth and giving back. Finish a level and you earn its
@@ -84,7 +84,8 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="landing-section privacy">
+        <section className="landing-section alt">
+          <div className="privacy">
           <div>
             <h2>Your money stays yours</h2>
             <p>
@@ -96,6 +97,7 @@ export function LandingPage() {
             <p>"Day 12! Your future self says thanks."</p>
             <footer>A typical note from Penzy</footer>
           </blockquote>
+          </div>
         </section>
 
         <section className="landing-cta">
@@ -165,6 +167,7 @@ export function SignInPage(props: {
   const message = messageFor(props.today ?? new Date());
   return (
     <main className="signin">
+      <RoadToFreedom decorative />
       <div className="signin-card">
         <Brand />
         <Sunrise />
@@ -221,6 +224,8 @@ function Feature({ title, children }: { title: string; children: string }) {
 const W = 1200;
 const H = 440;
 const HORIZON = 228;
+/** Sky added above the scene, so the drawing can fill a whole window with text over the sky. */
+const SKY = 360;
 
 /** The road's centre and half-width at t (0 = front edge, 1 = the horizon). */
 function roadAt(t: number) {
@@ -262,12 +267,16 @@ function roadShapes() {
 
 const SHAPES = roadShapes();
 
-function RoadToFreedom() {
+function RoadToFreedom({ decorative = false }: { decorative?: boolean }) {
   const { road, centre, stops, end } = SHAPES;
   return (
-    <figure className="hero-art">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="road-title">
-        <title id="road-title">A road winding up through green hills, past seven stops, toward a rising sun.</title>
+    <svg
+      className="scene"
+      viewBox={`0 0 ${W} ${H + SKY}`}
+      preserveAspectRatio="xMidYMax slice"
+      {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-labelledby": "road-title" })}
+    >
+      {!decorative && <title id="road-title">A road winding up through green hills, past seven stops, toward a rising sun.</title>}
         <defs>
           <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#cdeee9" />
@@ -288,18 +297,23 @@ function RoadToFreedom() {
           </linearGradient>
         </defs>
 
-        <rect width={W} height={H} fill="url(#sky)" />
+        <rect width={W} height={H + SKY} fill="url(#sky)" />
+        <g fill="#ffffff" opacity="0.85">
+          <ellipse cx="150" cy="300" rx="80" ry="20" />
+          <ellipse cx="205" cy="284" rx="50" ry="22" />
+          <ellipse cx="1040" cy="250" rx="90" ry="18" />
+          <ellipse cx="1095" cy="236" rx="48" ry="20" />
+          <ellipse cx="260" cy="430" rx="70" ry="18" />
+          <ellipse cx="310" cy="416" rx="46" ry="20" />
+          <ellipse cx="980" cy="470" rx="80" ry="16" />
+          <ellipse cx="1030" cy="458" rx="44" ry="18" />
+        </g>
+        <g transform={`translate(0 ${SKY})`}>
 
         {/* the sun, a ring like Penzy's logo, rising behind the far hills */}
         <circle cx={end.x} cy={HORIZON - 18} r="170" fill="url(#glow)" />
         <circle cx={end.x} cy={HORIZON - 18} r="62" fill="#fde68a" stroke="#fbbf24" strokeWidth="14" />
 
-        <g fill="#ffffff" opacity="0.85">
-          <ellipse cx="220" cy="80" rx="70" ry="18" />
-          <ellipse cx="270" cy="66" rx="46" ry="20" />
-          <ellipse cx="980" cy="110" rx="80" ry="16" />
-          <ellipse cx="1030" cy="98" rx="44" ry="18" />
-        </g>
 
         <path d={`M0 ${HORIZON + 6} C 180 170, 360 190, 520 ${HORIZON - 6} S 700 ${HORIZON + 4}, 760 ${HORIZON} L760 ${H} L0 ${H} Z`} fill="#9fd4c4" />
         <path d={`M640 ${HORIZON + 2} C 900 196, 1000 150, ${W} 186 L${W} ${H} L640 ${H} Z`} fill="#86c8b5" />
@@ -332,8 +346,8 @@ function RoadToFreedom() {
           <Tree x={420} y={262} s={0.55} />
           <Tree x={960} y={258} s={0.5} />
         </g>
+        </g>
       </svg>
-    </figure>
   );
 }
 
