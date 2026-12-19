@@ -11,45 +11,21 @@ import { CirclePage } from "./pages/Circle";
 import { PersonPage } from "./pages/Person";
 import { InvitePage } from "./pages/Invite";
 import { SettingsPage } from "./pages/Settings";
+import { LandingPage, SignInPage } from "./pages/Landing";
 
 export function App({ signInError = null }: { signInError?: string | null }) {
   return useIsAuthenticated() ? <Shell /> : <Welcome signInError={signInError} />;
 }
 
+/** Signed out: the landing page, or the sign-in page it links to (also used for invites). */
 function Welcome({ signInError }: { signInError: string | null }) {
-  const [busy, setBusy] = useState(false);
-  const inviting = match("/invite/:code", window.location.pathname) !== null;
-  return (
-    <main className="welcome">
-      <div className="welcome-card">
-        <Logo large />
-        <h1>Small daily habits that move your money goals.</h1>
-        <ul className="welcome-points">
-          <li>Check in each day and build a streak.</li>
-          <li>Wait 24 hours before an impulse buy, and earn points for skipping it.</li>
-          <li>Work through seven levels, from a starter emergency fund to building wealth.</li>
-          <li>Cheer on friends. They see your points and streak, never your money.</li>
-        </ul>
-        {inviting && <p className="note">Sign in or create an account to accept your invite.</p>}
-        {signInError && (
-          <div className="card error-card" role="alert">
-            <p>Sign-in didn't finish. Try again; if it keeps failing, share this with whoever runs Penzy:</p>
-            <p className="small muted">{signInError.split(" - Correlation ID")[0].slice(0, 300)}</p>
-          </div>
-        )}
-        <button
-          className="primary wide"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            signIn().catch(() => setBusy(false));
-          }}
-        >
-          {busy ? "Opening sign-in…" : "Sign in or create an account"}
-        </button>
-      </div>
-    </main>
-  );
+  const path = usePath();
+  const inviting = match("/invite/:code", path) !== null;
+  if (path === "/signin" || inviting || signInError) {
+    // From /signin, come back to today; from an invite, back to the invite.
+    return <SignInPage inviting={inviting} signInError={signInError} onSignIn={() => signIn(inviting ? path : "/")} />;
+  }
+  return <LandingPage />;
 }
 
 interface Toast {
@@ -126,7 +102,7 @@ function Shell() {
 function Pages() {
   const path = usePath();
   let params: Record<string, string> | null;
-  if (path === "/") return <TodayPage />;
+  if (path === "/" || path === "/signin") return <TodayPage />;
   if (path === "/urges") return <UrgesPage />;
   if (path === "/roadmap") return <RoadmapPage />;
   if (path === "/circle") return <CirclePage />;

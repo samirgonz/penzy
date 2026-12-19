@@ -19,9 +19,9 @@ export const msal = new PublicClientApplication({
 
 const RETURN_TO = "penzy.returnTo";
 
-/** Starts sign-in (or sign-up), coming back to the current page afterwards. */
-export function signIn(): Promise<void> {
-  sessionStorage.setItem(RETURN_TO, window.location.pathname + window.location.search);
+/** Starts sign-in (or sign-up), coming back to returnTo (default: the current page) afterwards. */
+export function signIn(returnTo = window.location.pathname + window.location.search): Promise<void> {
+  sessionStorage.setItem(RETURN_TO, returnTo);
   return msal.loginRedirect({ scopes: apiScopes });
 }
 
